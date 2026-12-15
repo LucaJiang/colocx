@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0.post1
+
+- Package metadata: author is Wenxin Jiang. No code changes.
+
 ## 0.1.0
 
 First public release.

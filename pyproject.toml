@@ -4,17 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "colocx"
-version = "0.1.0"
+version = "0.1.0.post1"
 description = "Bayesian colocalization with coloc.block, ABF, SuSiE and multi-signal analysis"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-authors = [
-  { name = "Wenxin Jiang", email = "wx.jiang@my.cityu.edu.hk" },
-  { name = "Jian Yin" },
-  { name = "Yi Yang" },
-  { name = "Mingxuan Cai", email = "mx.cai@cityu.edu.hk" },
-]
+authors = [{ name = "Wenxin Jiang", email = "wx.jiang@my.cityu.edu.hk" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.11", "pandas>=2", "matplotlib>=3.7"]
 keywords = ["colocalization", "GWAS", "eQTL", "statistical genetics"]
