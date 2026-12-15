@@ -1,0 +1,26 @@
+name: tests-and-build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '${{ matrix.python }}'
+      - run: python -m pip install '.[test]' build twine
+      - run: python -m pytest
+      - run: python examples/synthetic.py
+      - run: python examples/plots.py --out /tmp/colocx-figures
+      - run: python -m build
+      - run: python -m twine check dist/*
+      - run: |
+          python -m venv /tmp/colocx-wheel
+          /tmp/colocx-wheel/bin/pip install dist/*.whl pytest
+          cd /tmp
+          /tmp/colocx-wheel/bin/python -c "import colocx; print(colocx.__version__)"

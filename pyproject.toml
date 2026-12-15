@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "colocx"
+version = "0.1.0.dev0"
+description = "Bayesian colocalization with coloc.block, ABF, SuSiE and multi-signal analysis"
+readme = "README.md"
+license-files = ["LICENSE", "LICENSE.pycoloc", "THIRD_PARTY_NOTICES.md"]
+authors = [
+  { name = "Wenxin Jiang", email = "wx.jiang@my.cityu.edu.hk" },
+  { name = "Jian Yin" },
+  { name = "Yi Yang" },
+  { name = "Mingxuan Cai", email = "mx.cai@cityu.edu.hk" },
+]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.11", "pandas>=2", "matplotlib>=3.7"]
+keywords = ["colocalization", "GWAS", "eQTL", "statistical genetics"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Repository = "https://github.com/LucaJiang/colocx"
+Issues = "https://github.com/LucaJiang/colocx/issues"
+
+[project.optional-dependencies]
+jit = ["numba>=0.59"]
+susie = ["prusie>=0.3.1"]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["reference: optional parity checks against a separately installed pycoloc"]
