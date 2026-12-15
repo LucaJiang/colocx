@@ -1,18 +1,14 @@
-"""Multiple-signal comparisons following coloc 5.2.3, R/split.R (Chris Wallace).
-
-The signals calculation has its own H3 and masking conventions. See
-docs/method.md for the differences from coloc.abf and coloc.block.
-"""
+"""coloc.signals: multiple-signal comparisons following coloc 5.2.3 R/split.R (Chris Wallace)."""
 
 import warnings
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.special import expit, logit, logsumexp, ndtri_exp
+from scipy.special import expit, logit, ndtri_exp
 
 from . import _validation as val
-from ._abf import wakefield
+from ._abf import logsumexp, wakefield
 from ._single import _dataset_columns
 from .result import HYPOTHESES, ColocResult
 

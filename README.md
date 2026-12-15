@@ -30,7 +30,6 @@ From a local checkout:
 ```sh
 python -m pip install .            # core package
 python -m pip install '.[susie]'   # add prusie for raw-dataset SuSiE fitting
-python -m pip install '.[jit]'     # optional Numba acceleration for H3 sums
 ```
 
 ## Quickstart
@@ -64,7 +63,7 @@ print("coloc.abf PP4:", abf_res.summary["PP.H4.abf"].item())
 
 # coloc.block isolates the overlapping block around v10 (PP4 ≈ 1.0)
 blk = coloc.block(d1, d2, LD=R)
-print(blk.blocks[["lead1_snp", "lead2_snp", "n_snps", "PP.H4.abf"]])
+print(blk.blocks[["lead1_snp", "lead2_snp", "nsnps", "PP.H4.abf"]])
 print("Screening score (max block PP4):", blk.pp4_max)
 
 # Optional reference-LD variance adjustment (recommended for strong GWAS + external LD)
@@ -75,8 +74,8 @@ sig = coloc.signals(d1, d2, LD=R, method="cond")
 scan = coloc.sensitivity(blk, "H4 > 0.8 & H4/H3 > 3", row=0, doplot=False)
 ```
 
-See [examples/synthetic.py](examples/synthetic.py) for all four methods and
-[examples/plots.py](examples/plots.py) to generate the regional and prior-sensitivity figures below.
+See [examples/synthetic.py](https://github.com/LucaJiang/colocx/blob/master/examples/synthetic.py) for all four methods and
+[examples/plots.py](https://github.com/LucaJiang/colocx/blob/master/examples/plots.py) to generate the regional and prior-sensitivity figures below.
 
 ![Regional association tracks with LD, gene annotations, signed Z comparison, and H0–H4 summary](docs/images/region.png)
 
@@ -84,10 +83,13 @@ See [examples/synthetic.py](examples/synthetic.py) for all four methods and
 
 ## Documentation
 
-- [User Guide & API Reference](docs/guide.md) — R `coloc` mapping, datasets, colocalization methods, fine-mapping, sensitivity, and plotting
+Full documentation: <https://lucajiang.github.io/colocx/>
+
+- [User Guide](docs/guide.md) — R `coloc` mapping, datasets, colocalization methods, fine-mapping, sensitivity, and plotting
+- [API Reference](docs/api.md) — every public function and result class
 - [Statistical Method & Input Harmonization](docs/method.md) — equations for `coloc.block` and `coloc.signals`, LD alignment, and caveats
 - [Numerical Validation & Development](docs/validation.md) — benchmark parity against R `coloc` / `pycoloc`, test suite, and build commands
-- [License](LICENSE) and [source acknowledgments](THIRD_PARTY_NOTICES.md)
+- [License](https://github.com/LucaJiang/colocx/blob/master/LICENSE) and [source acknowledgments](https://github.com/LucaJiang/colocx/blob/master/THIRD_PARTY_NOTICES.md)
 
 ## References
 

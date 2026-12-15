@@ -25,11 +25,12 @@ classifiers = [
 ]
 
 [project.urls]
+Documentation = "https://lucajiang.github.io/colocx/"
 Repository = "https://github.com/LucaJiang/colocx"
 Issues = "https://github.com/LucaJiang/colocx/issues"
 
 [project.optional-dependencies]
-jit = ["numba>=0.59"]
+docs = ["sphinx>=8", "myst-parser>=4", "furo>=2024.8"]
 susie = ["prusie>=0.3.1"]
 test = ["pytest>=8"]
 

@@ -36,8 +36,6 @@ def _track(dataset: Mapping):
     snps = val.ids(dataset["snp"])
     n = len(snps)
     pos = val.vector(dataset["position"], n, "position")
-    if np.any(pos <= 0):
-        raise ValueError("positions must be positive base-pair coordinates")
     chrom = np.asarray(dataset["chromosome"])
     if chrom.ndim == 0:
         chrom = np.repeat(str(chrom), n)
@@ -84,8 +82,6 @@ def _track(dataset: Mapping):
         source = "two-sided Wald P from beta/SE or Z"
     else:
         raise ValueError("plot requires original pvalues, natural logp, or beta/varbeta or z")
-    if not np.isfinite(y).all():
-        raise ValueError("plot -log10(P) exceeds float64 range")
     return snps, pos, str(chrom[0]), y, source
 
 
@@ -104,56 +100,33 @@ def plot_coloc(
     annotate_leads: bool = True,
     highlight_cs: bool = True,
 ):
-    """Plot two regional marginal-association tracks and exact result summaries.
+    """Plot the two marginal association tracks with one result row's H0–H4.
 
     Parameters
     ----------
-    result : ColocResult
-        Output of any coloc interface. Empty/ineligible states show no invented
-        probabilities. Multiple valid pairs require explicit signal_pair.
+    result : ColocResult or BlockColocResult
+        A result with several rows needs ``row`` or, for paired results,
+        ``signal_pair``.
     dataset1, dataset2 : mapping
-        snp, position (bp), chromosome (scalar or constant vector), and pvalues,
-        natural logp, beta/varbeta or z. Valid original P values take precedence.
-        P=0 is recovered from logp or Wald statistics if available, otherwise
-        explicitly clipped for display. Inputs are never changed.
+        snp, position (bp), chromosome, and pvalues, natural logp, beta/varbeta
+        or z. Original P values take precedence; P = 0 is recovered from logp
+        or z when available.
     row : int, optional
-        Zero-based summary row, also applicable to block results.
+        Zero-based summary row.
     signal_pair : tuple of int, optional
-        Original zero-based component IDs, not credible-set ordinals.
+        Original zero-based component IDs (idx1, idx2).
     trait1, trait2 : str
-        Trait/gene names printed above the tracks.
-    figsize : tuple of float
-        Figure dimensions in inches.
-    fontsize, point_size : float
-        Local font size and marker area; no global matplotlib settings change.
+        Trait names printed above the tracks.
+    figsize, fontsize, point_size
+        Figure size in inches, font size and marker area.
     annotate_leads, highlight_cs : bool
-        Mark actual result lead variants, the shared candidate selected from
-        the main conditional SNP posterior, and selected component CS members.
+        Label the lead variants and outline the selected credible sets. The
+        SNP with the largest P(shared | H4) is marked as the shared candidate.
 
     Returns
     -------
     figure, axes
-        Editable matplotlib figure and two axes; never calls show().
-
-    Raises
-    ------
-    ValueError
-        Missing coordinates/statistics, chromosome conflicts, unknown signal
-        pair, or plotted datasets missing analyzed SNPs.
-
-    Notes
-    -----
-    These are marginal tracks, not conditional or residual associations. H0–H4
-    come directly from a single result row and are never aggregated over pairs.
-    Save with figure.savefig('region.svg') or figure.savefig('region.png').
-
-    References
-    ----------
-    The statistical rows use the coloc 6.0.3 conventions documented by pycoloc.
-
-    Examples
-    --------
-    >>> # fig, axes = plot_coloc(result, d1, d2, signal_pair=(0, 2))
+        The figure (with ``coloc_metadata``) and its two axes.
     """
     import matplotlib.pyplot as plt
 
@@ -387,8 +360,6 @@ def plot_dataset(
         palette = color if color is not None else plt.get_cmap("tab20").colors
         if isinstance(palette, str):
             palette = [palette]
-        if len(palette) == 0:
-            raise ValueError("color must contain at least one colour")
         for j, (label, members) in enumerate(entries):
             members = np.asarray(members)
             if susie_obj is not None and np.issubdtype(members.dtype, np.integer):

@@ -23,7 +23,7 @@ print("coloc.abf", single.summary["PP.H4.abf"].item())
 for n_ref in (None, 489):
     result = coloc.block(d1, d2, LD=R, n_ref=n_ref)
     print("coloc.block", n_ref, result.pp4_max, result.fallback)
-    print(result.blocks[["lead1_snp", "lead2_snp", "n_snps", "PP.H4.abf"]].to_string(index=False))
+    print(result.blocks[["lead1_snp", "lead2_snp", "nsnps", "PP.H4.abf"]].to_string(index=False))
     assert result.fallback == "none" and result.pp4_max > 0.8
 
 for method in ("mask", "cond"):

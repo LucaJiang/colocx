@@ -51,6 +51,7 @@ def test_sdy_matches_no_intercept_regression(datasets):
     assert meta["sdY_estimated"]
 
 
+@pytest.mark.filterwarnings("ignore:both trait weights")
 def test_weights_id_alignment_partial_overlap(datasets):
     d1, d2 = copy.deepcopy(datasets)
     w1, w2 = dict(a=1, b=2, c=3, d=4), dict(a=4, b=3, c=2, d=1)
@@ -185,6 +186,12 @@ def test_effect_prior_explicit_and_stability(datasets):
     assert np.isfinite(process_dataset(d)[0].lABF).all()
     d = dict(snp=["a"], pvalues=[np.nextafter(0.0, 1.0)], MAF=[0.2], N=1000, type="cc", s=0.2)
     assert np.isfinite(process_dataset(d)[0].lABF).all()
+
+
+def test_sdY_est_inverts_varbeta():
+    maf = np.array([0.2, 0.3, 0.4])
+    v = 2.5**2 / (2 * 1000 * maf * (1 - maf))
+    assert coloc.sdY_est(v, maf, 1000) == pytest.approx(2.5, rel=1e-14)
 
 
 def test_position_conflict_and_shared_maf(datasets):

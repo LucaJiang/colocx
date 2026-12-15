@@ -97,7 +97,7 @@ def test_allbutone_and_priors():
         dict(method="mask", mode="allbutone"),
         dict(pthr=0),
         dict(r2thr=1),
-        dict(maxhits=True),
+        dict(maxhits=1.5),
         dict(maxhits=0),
         dict(p12=-1),
     ],

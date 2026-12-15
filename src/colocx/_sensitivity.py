@@ -12,7 +12,7 @@ import pandas as pd
 from scipy.special import log_ndtr
 
 from . import _validation as val
-from .core import BlockColocResult
+from ._block import BlockColocResult
 from .result import HYPOTHESES
 
 
@@ -117,16 +117,13 @@ def sensitivity(
     npoints=100,
     doplot=True,
     plot_manhattans=True,
-    preserve_par=False,
     row=0,
 ):
-    """Reweight one fixed summary row across a log-spaced p12 grid.
+    """Reweight one summary row (zero based) across a log-spaced p12 grid.
 
-    Returns a DataFrame with PP.H0.abf through PP.H4.abf, p12 and pass.
-    Attributes ``prior``, ``posterior``, ``pass_initial`` and ``figure`` expose
-    the numerical matrices, initial decision and optional matplotlib Figure.
-    Rows use zero-based positional indexing. ``preserve_par`` is accepted for
-    R callers but has no effect because each call creates its own figure.
+    Returns a DataFrame with PP.H0.abf–PP.H4.abf, p12 and pass, with the
+    attributes ``prior``, ``posterior``, ``pass_initial`` (the rule at the
+    original p12) and ``figure`` (None unless ``doplot``).
     """
     summary = _get(obj, "summary")
     if isinstance(summary, pd.Series):
@@ -138,16 +135,8 @@ def sensitivity(
     selected = summary.iloc[row]
     n = float(selected["nsnps"])
     pp = selected[HYPOTHESES].to_numpy(dtype=float)
-    if (
-        not np.isfinite(n)
-        or n < 1
-        or not np.isfinite(pp).all()
-        or np.any(pp < 0)
-        or not np.isclose(pp.sum(), 1)
-    ):
-        raise ValueError(
-            "selected summary must contain finite normalized posterior probabilities and nsnps"
-        )
+    if not (n >= 1 and np.isfinite(pp).all() and np.isclose(pp.sum(), 1)):
+        raise ValueError("selected row must have nsnps and normalized posterior probabilities")
     priors = _get(obj, "priors")
     p1, p2, p12 = (float(priors[k]) for k in ("p1", "p2", "p12"))
     # Block results retain requested priors; their individual ABF calls adjust
@@ -167,10 +156,8 @@ def sensitivity(
             "negative hypothesis prior probabilities for this SNP count and p1/p2; "
             "the coloc 5.2.3 sensitivity approximation is invalid for this region"
         )
-    # H3 is structurally impossible for a single SNP and contributes zero.
+    # H3 is impossible for a single SNP: zero prior, zero posterior.
     ratio = np.divide(prior, baseline, out=np.zeros_like(prior), where=baseline != 0)
-    if np.any((baseline == 0) & (pp != 0)):
-        raise ValueError("cannot recover likelihoods from a zero hypothesis prior")
     posterior = pp * ratio
     posterior /= posterior.sum(axis=1, keepdims=True)
     result = SensitivityResult(posterior, columns=HYPOTHESES)

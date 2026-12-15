@@ -3,7 +3,9 @@
 ## `coloc.block` Model
 
 For trait $t \in \{1, 2\}$, marginal summary statistics across $m$ aligned variants follow
+
 $$z_t \approx R \lambda_t + \varepsilon_t, \qquad \varepsilon_t \sim \mathcal{N}(0, R),$$
+
 where $R \in [-1, 1]^{m \times m}$ is the signed LD correlation matrix oriented to the same counted effect alleles across both traits.
 
 ### 1. Lead Selection and Candidate Windows
@@ -18,20 +20,31 @@ Each lead $\ell$ defines a local window $W(\ell) = \{j : R_{j\ell}^2 \ge 0.3\}$.
 ### 2. Block Conditioning and Reference-LD Variance Propagation
 
 Within each candidate block, trait $t$ is conditioned on all of its other selected leads $C_t = \mathcal{L}_t \setminus \{\ell_t\}$. Suppressing subscript $t$, let
+
 $$A = (R_{CC} + 10^{-4} I)^{-1}, \qquad u_j = z_j - R_{jC} A z_C, \qquad v_j = \max(1 - R_{jC} A R_{Cj},\, 0).$$
+
 Variants with $v_j < 0.2$ in either trait are dropped. Under the default exact-LD mode:
+
 $$z_j^c = \frac{u_j}{\sqrt{v_j}}, \qquad V_j^c = \frac{\mathrm{SE}_j^2}{v_j}.$$
 
 When `n_ref` is supplied (requiring study sample sizes $n_1, n_2$), first-order reference-LD correlation error is propagated via $\eta_t = n_{\text{ref}}^{-1} + n_t^{-1}$ and $a = A z_C$:
+
 $$e_j = \eta_t \sum_{\ell \in C} (1 - R_{j\ell}^2)^2 a_\ell^2, \qquad v_j^{\text{eff}} = v_j + e_j, \qquad z_j^c = \frac{u_j}{\sqrt{v_j^{\text{eff}}}}, \qquad V_j^c = \frac{\mathrm{SE}_j^2\, v_j^{\text{eff}}}{v_j^2}.$$
+
 This leaves the implied conditional effect estimate $\hat\beta_j^c = u_j \mathrm{SE}_j / v_j$ unchanged and adds zero variance when $C = \emptyset$.
 
 ### 3. Approximate Bayes Factors and Locus Scores
 
 For sampling variance $V$ and prior variance $W$ ($W = (0.15\,\mathrm{sdY})^2$ for quantitative traits; $W = 0.2^2$ for case-control log-OR), the Wakefield log ABF is
+
 $$\log \mathrm{ABF} = \frac{1}{2}\left[\log(1 - r) + r z^2\right], \qquad r = \frac{W}{W + V}.$$
+
 Unnormalized hypothesis masses are
-$$U_0 = 1, \quad U_1 = p_1 \sum_j B_{1j}, \quad U_2 = p_2 \sum_j B_{2j}, \quad U_3 = p_1 p_2 \sum_{j \neq k} B_{1j} B_{2k}, \quad U_4 = p_{12} \sum_j B_{1j} B_{2j},$$
+
+$$U_0 = 1, \quad U_1 = p_1 \sum_j B_{1j}, \quad U_2 = p_2 \sum_j B_{2j},$$
+
+$$U_3 = p_1 p_2 \sum_{j \neq k} B_{1j} B_{2k}, \quad U_4 = p_{12} \sum_j B_{1j} B_{2j},$$
+
 evaluated in log space using $O(m)$ prefix accumulation for $U_3$ to prevent floating-point cancellation. Standard large-region prior adjustment replaces any prior $p$ with $1/(m+1)$ when $mp \ge 1$.
 
 Because lead windows are data-selected and can overlap, `pp4_max` ($\max_k \mathrm{PP4}_k$) is a **locus screening score** rather than a calibrated locus-wide posterior probability; inspect the per-block `.blocks` table alongside `pp4_max`.

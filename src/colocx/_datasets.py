@@ -73,7 +73,7 @@ def check_dataset(d, suffix="", req=("type", "snp"), warn_minp=1e-6):
 
 
 def check_alignment(d, thr=0.2, do_plot=True, *, ax=None, bins=30):
-    """Return the positive fraction of zᵢzⱼ/LDᵢⱼ where |LDᵢⱼ| > thr.
+    """Return the fraction of SNP pairs with ``abs(LD_ij) > thr`` whose ``z_i z_j / LD_ij > 0``.
 
     Includes diagonal and both triangles, as in R coloc. This is a diagnostic,
     not an allele harmonization procedure. Plot on ``ax`` or a new axes.

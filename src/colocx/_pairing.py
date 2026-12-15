@@ -1,15 +1,15 @@
 # Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
-"""Pair full component Bayes-factor rows, retaining original component IDs."""
+"""Pair component log-BF rows: coloc.bf_bf, coloc.susie and coloc.susie_bf (coloc 6.0.3)."""
 
 import warnings
 from collections.abc import Mapping
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
-from scipy.special import logsumexp
 
 from . import _validation as val
-from ._math import combine, h4_status
+from ._abf import combine, h4_status, logsumexp
 from .result import HYPOTHESES, ColocResult
 
 
@@ -26,7 +26,7 @@ def _matrix(bf, snps, null_index, name):
     if a.ndim == 1:
         a = a[None, :]
     n = len(snps)
-    if null_index is not None and (isinstance(null_index, bool) or null_index != n):
+    if null_index is not None and null_index != n:
         raise ValueError("an explicit null must be the last column, index len(snps)")
     if a.ndim != 2 or a.shape[0] == 0 or a.shape[1] != n + (null_index is not None):
         raise ValueError(f"{name} must have shape (L, m), or (L, m+1) with explicit null_index=m")
@@ -72,57 +72,36 @@ def coloc_bf_bf(
     null_index2: int | None = None,
     overlap_min: float = 0.5,
     trim_by_posterior: bool = True,
-    engine: str = "numpy",
 ) -> ColocResult:
     """Colocalise every pair of natural-log Bayes-factor rows.
 
     Parameters
     ----------
     bf1, bf2 : array-like, shape (L, m) or (m,)
-        Full component rows of natural log BF; -inf denotes zero BF. An
-        explicit final null column changes shape to (L, m+1). No PIPs.
+        Component rows of log BF (-inf for a zero BF), with a final null
+        column when ``null_index`` is given.
     snps1, snps2 : sequence of str, optional
-        Unique biological SNP IDs in each matrix's column order, excluding null.
-        By default use Series or mapping keys, or DataFrame column labels.
+        SNP IDs of the columns, excluding the null. Default: Series or
+        mapping keys, or DataFrame column labels.
     p1, p2, p12 : float
-        Positive scalar priors, defaults 1e-4, 1e-4, 5e-6. BF hypothesis priors
-        are not adjusted for region size by the upstream function.
+        Per-SNP priors; unlike coloc.abf, not adjusted for region size.
     prior_weights1, prior_weights2 : mapping, Series or array, optional
-        Nonnegative finite biological-SNP weights, bound by ID (arrays bind
-        to supplied SNP order). Each side needs positive total on common SNPs.
-        Unlike R's matrix-column length check, null weights are not requested.
+        Nonnegative SNP weights keyed by ID (arrays follow the SNP order).
     null_index1, null_index2 : int, optional
-        Must equal m for an explicit final null. Null is never inferred.
+        Must equal m: the null is the last column. It is never inferred.
     overlap_min : float
-        Minimum fraction of each component's full biological posterior support
-        represented by common SNPs. Coloc weights do not change this check.
+        With ``trim_by_posterior``, a pair is dropped when the common SNPs
+        hold less than this fraction of either component's posterior.
     trim_by_posterior : bool
-        Drop insufficient pairs. If all fail, retain reference-compatible rows
-        with H1–H4 missing and H0=min(null posterior1, null posterior2).
-    engine : {'numpy', 'numba'}
-        O(m) stable H3 calculation without a SNP-by-SNP configuration matrix.
+        If every pair is dropped, the rows are kept with H1–H4 missing and
+        status 'insufficient_overlap'.
 
     Returns
     -------
     ColocResult
-        First trait row varies fastest, matching R expand.grid. idx1/idx2 are
-        zero based, idx1_r/idx2_r are R indices. SNP.PP.H4.abf (one pair) or
-        SNP.PP.H4.rowK (multiple) gives P(shared SNP | H4, data), including
-        both coloc weights. Parallel .weighted fields are identical aliases.
-
-    Raises
-    ------
-    ValueError
-        Invalid BF, identifiers, priors, weights or null convention.
-
-    Notes
-    -----
-    Common columns and weights are always matched by SNP ID. No-overlap,
-    insufficient-overlap and partial trimming are distinct result statuses.
-
-    References
-    ----------
-    coloc 6.0.3 susie.R: coloc.bf_bf and logbf_to_pp.
+        One row per pair, trait-1 rows varying fastest as in R expand.grid.
+        idx1/idx2 are zero based, idx1_r/idx2_r one based. ``snp_pp_column``
+        names each pair's SNP.PP.H4 column (P(shared SNP | H4)) in results.
 
     Examples
     --------
@@ -132,8 +111,6 @@ def coloc_bf_bf(
     """
     pri = val.priors(p1, p2, p12)
     cutoff = val.prob(overlap_min, "overlap_min", allow_zero=True)
-    if not isinstance(trim_by_posterior, (bool, np.bool_)):
-        raise ValueError("trim_by_posterior must be bool")
     a, s1 = _matrix(bf1, snps1, null_index1, "bf1")
     b, s2 = _matrix(bf2, snps2, null_index2, "bf2")
     w1 = val.weights(prior_weights1, s1, "prior_weights1")
@@ -204,7 +181,7 @@ def coloc_bf_bf(
     a, b = a[:, i1], b[:, i2]
     rows, columns = [], {"snp": common}
     for k, (i, j) in enumerate(keep):
-        pp, spp, log_u = combine(a[i], b[j], pri, w1, w2, engine)
+        pp, spp, log_u = combine(a[i], b[j], pri, w1, w2)
         column = "SNP.PP.H4.abf" if len(keep) == 1 else f"SNP.PP.H4.row{k + 1}"
         columns[column], columns[column + ".weighted"] = spp, spp
         rows.append(
@@ -232,6 +209,15 @@ def coloc_bf_bf(
     )
 
 
+class _Fit(NamedTuple):
+    lbf: np.ndarray  # (L, m) or (L, m + 1), null column shifted to zero
+    snps: np.ndarray
+    null_index: int | None
+    cs_index: np.ndarray  # zero-based components that have a credible set
+    cs: list  # SNP indices of each credible set
+    converged: bool | None
+
+
 def _fit_dict(fit):
     if isinstance(fit, Mapping):
         return fit
@@ -242,49 +228,32 @@ def _fit_dict(fit):
     raise TypeError("fit must be a mapping or an object with as_dict()")
 
 
-def _fit(fit):
+def _fit(fit) -> _Fit:
     d = _fit_dict(fit)
     required = {"variant_ids", "lbf_variable", "sets", "converged"}
     if not required <= d.keys():
         raise ValueError(f"fit is missing {sorted(required - d.keys())}")
-    a, snps = _matrix(d["lbf_variable"], d["variant_ids"], d.get("null_index"), "lbf_variable")
-    sets = d["sets"]
-    if not isinstance(sets, Mapping):
-        raise ValueError("sets must be a mapping with cs and cs_index")
-    cs = sets.get("cs", [])
-    if cs is None:
-        cs = []
-    idx = np.asarray(sets.get("cs_index", []))
+    lbf, snps = _matrix(d["lbf_variable"], d["variant_ids"], d.get("null_index"), "lbf_variable")
+    cs = d["sets"].get("cs")
+    cs = [] if cs is None else list(cs.values() if isinstance(cs, Mapping) else cs)
+    members = [np.asarray(c, dtype=int) for c in cs]
+    idx = np.asarray(d["sets"].get("cs_index", []), dtype=int)
     if (
         idx.ndim != 1
-        or len(idx) != len(cs)
-        or (
-            len(idx)
-            and (
-                not np.issubdtype(idx.dtype, np.integer)
-                or len(set(idx)) != len(idx)
-                or np.any(idx < 0)
-                or np.any(idx >= len(a))
-            )
-        )
+        or len(idx) != len(members)
+        or len(set(idx.tolist())) != len(idx)
+        or np.any((idx < 0) | (idx >= len(lbf)))
     ):
-        raise ValueError(
-            "cs_index must contain distinct valid zero-based component IDs, one per CS"
-        )
-    members = list(cs.values()) if isinstance(cs, Mapping) else list(cs)
-    for member in members:
-        x = np.asarray(member)
-        if (
-            x.ndim != 1
-            or not len(x)
-            or not np.issubdtype(x.dtype, np.integer)
-            or np.any(x < 0)
-            or np.any(x >= len(snps))
-        ):
-            raise ValueError("credible sets require nonempty biological SNP indices")
-    if not isinstance(d["converged"], (bool, np.bool_)):
-        raise ValueError("converged must be a boolean")
-    return d, a, snps, idx.astype(np.int64), members
+        raise ValueError("cs_index must contain distinct zero-based component IDs, one per CS")
+    if any(c.ndim != 1 or not c.size or np.any((c < 0) | (c >= len(snps))) for c in members):
+        raise ValueError("credible sets require nonempty biological SNP indices")
+    return _Fit(lbf, snps, d.get("null_index"), idx, members, bool(d["converged"]))
+
+
+def _as_fit(value, susie_args):
+    if isinstance(value, Mapping) and "lbf_variable" not in value and "LD" in value:
+        value = runsusie(value, **(susie_args or {}))
+    return _fit(value)
 
 
 def susie(
@@ -299,73 +268,30 @@ def susie(
     prior_weights2=None,
     overlap_min: float = 0.5,
     trim_by_posterior: bool = True,
-    engine: str = "numpy",
 ) -> ColocResult:
-    """Pair SuSiE components from existing fits or raw summary statistics.
+    """Colocalise the credible-set components of two SuSiE fits.
 
-    Parameters
-    ----------
-    fit1, fit2 : mapping or object with as_dict()
-        Fields: variant_ids (m biological IDs), lbf_variable (L,m or L,m+1),
-        sets.cs, sets.cs_index (zero-based original component IDs), converged,
-        and optional null_index=m. Every SNP column is retained, including
-        SNPs outside credible sets. Fine-mapping priors are not reapplied.
-        Alternatively pass a raw dataset with LD, N and signed association
-        statistics. This invokes runsusie and requires prusie.
-    susie_args : mapping, optional
-        Options for runsusie, applied only to inputs requiring a fit.
-    p1, p2, p12 : float
-        Positive scalar coloc priors, defaults 1e-4, 1e-4, 5e-6.
-    prior_weights1, prior_weights2 : mapping, Series or array, optional
-        Nonnegative finite coloc weights on biological SNPs of each fit,
-        with positive total on each side after intersection.
-    overlap_min : float
-        Posterior overlap threshold, default 0.5.
-    trim_by_posterior : bool
-        Apply full-support overlap trimming, default True.
-    engine : {'numpy', 'numba'}
-        Stable hypothesis kernel implementation.
+    A fit is a mapping, or an object with ``as_dict()`` such as the prusie
+    ``SusieResult``, holding ``variant_ids``, ``lbf_variable`` (L, m), or
+    (L, m+1) with ``null_index=m``, ``sets`` (``cs`` and zero-based
+    ``cs_index``) and ``converged``. A raw dataset with LD and N is first
+    fitted with ``runsusie(dataset, **susie_args)``, which requires prusie.
 
-    Returns
-    -------
-    ColocResult
-        Pair-specific hypotheses. Original zero-based component IDs and R
-        index mapping are explicit. No CS returns status='no_cs'.
-
-    Raises
-    ------
-    ValueError
-        Invalid result contract or input, including invalid CS component IDs.
-
-    Notes
-    -----
-    Unconverged fits produce a warning and metadata, preserving computable
-    reference behavior. Precomputed fits do not require prusie or R.
-
-    References
-    ----------
-    coloc 6.0.3 susie.R: coloc.susie and coloc.bf_bf.
-
-    Examples
-    --------
-    Pass the SusieResult returned by prusie.susie_rss directly as either fit.
+    Every pair of components with a credible set is compared over all SNP
+    columns; see ``bf_bf`` for the priors, weights and overlap trimming.
+    idx1/idx2 are the original component IDs. Status is 'no_cs' when a fit
+    has no credible set.
     """
-    return _pair_selected(
-        fit1,
-        fit2,
-        False,
-        None,
-        None,
-        susie_args,
-        p1,
-        p2,
-        p12,
-        prior_weights1,
-        prior_weights2,
-        overlap_min,
-        trim_by_posterior,
-        engine,
+    priors = val.priors(p1, p2, p12)
+    f1 = _as_fit(fit1, susie_args)
+    f2 = _as_fit(fit2, susie_args)
+    options = dict(
+        prior_weights1=prior_weights1,
+        prior_weights2=prior_weights2,
+        overlap_min=overlap_min,
+        trim_by_posterior=trim_by_posterior,
     )
+    return _pair(f1, f2, "coloc.susie", priors, options)
 
 
 def susie_bf(
@@ -382,111 +308,63 @@ def susie_bf(
     prior_weights2=None,
     overlap_min=0.5,
     trim_by_posterior=True,
-    engine="numpy",
 ):
     """Pair the credible-set components of one fit with every log-BF row of trait 2."""
-    return _pair_selected(
-        fit1,
-        bf2,
-        True,
-        snps2,
-        null_index2,
-        susie_args,
-        p1,
-        p2,
-        p12,
-        prior_weights1,
-        prior_weights2,
-        overlap_min,
-        trim_by_posterior,
-        engine,
+    priors = val.priors(p1, p2, p12)
+    f1 = _as_fit(fit1, susie_args)
+    b, s2 = _matrix(bf2, snps2, null_index2, "bf2")
+    f2 = _Fit(b, s2, null_index2, np.arange(len(b)), [], None)
+    options = dict(
+        prior_weights1=prior_weights1,
+        prior_weights2=prior_weights2,
+        overlap_min=overlap_min,
+        trim_by_posterior=trim_by_posterior,
     )
+    return _pair(f1, f2, "coloc.susie_bf", priors, options)
 
 
-def _as_fit(value, options):
-    if isinstance(value, Mapping) and "lbf_variable" not in value and "LD" in value:
-        value = runsusie(value, **(options or {}))
-    return _fit(value)
-
-
-def _pair_selected(
-    fit1,
-    fit2,
-    raw_bf2,
-    snps2,
-    null_index2,
-    susie_args,
-    p1,
-    p2,
-    p12,
-    prior_weights1,
-    prior_weights2,
-    overlap_min,
-    trim_by_posterior,
-    engine,
-):
-    pri = val.priors(p1, p2, p12)
-    d1, a, s1, idx1, cs1 = _as_fit(fit1, susie_args)
-    if raw_bf2:
-        b, s2 = _matrix(fit2, snps2, null_index2, "bf2")
-        idx2, cs2 = np.arange(len(b)), []
-        d2 = {"null_index": null_index2}
-        method = "coloc.susie_bf"
-    else:
-        d2, b, s2, idx2, cs2 = _as_fit(fit2, susie_args)
-        method = "coloc.susie"
-    val.weights(prior_weights1, s1, "prior_weights1")
-    val.weights(prior_weights2, s2, "prior_weights2")
-    converged = [bool(d["converged"]) for d in (d1, d2) if "converged" in d]
+def _pair(f1, f2, method, priors, options):
+    converged = [f.converged for f in (f1, f2) if f.converged is not None]
     if not all(converged):
         warnings.warn(
             "at least one SuSiE fit did not converge; inspect fit diagnostics",
             UserWarning,
-            stacklevel=2,
+            stacklevel=3,
         )
     meta = {
         "converged": converged,
-        "credible_sets1": {
-            int(i): s1[np.asarray(c, dtype=int)].tolist() for i, c in zip(idx1, cs1)
-        },
-        "credible_sets2": {
-            int(i): s2[np.asarray(c, dtype=int)].tolist() for i, c in zip(idx2, cs2)
-        },
+        "credible_sets1": {int(i): f1.snps[c].tolist() for i, c in zip(f1.cs_index, f1.cs)},
+        "credible_sets2": {int(i): f2.snps[c].tolist() for i, c in zip(f2.cs_index, f2.cs)},
     }
-    if not len(idx1) or not len(idx2):
-        warnings.warn("at least one fit has no credible sets", UserWarning, stacklevel=2)
+    if not len(f1.cs_index) or not len(f2.cs_index):
+        warnings.warn("at least one fit has no credible sets", UserWarning, stacklevel=3)
         return ColocResult(
             pd.DataFrame(columns=["nsnps", *HYPOTHESES, "idx1", "idx2"]),
             pd.DataFrame(columns=["snp"]),
-            pri,
+            priors,
             method,
             "no_cs",
             metadata=meta,
         )
     result = coloc_bf_bf(
-        a[idx1],
-        b[idx2],
-        snps1=s1,
-        snps2=s2,
-        **pri,
-        prior_weights1=prior_weights1,
-        prior_weights2=prior_weights2,
-        null_index1=d1.get("null_index"),
-        null_index2=d2.get("null_index"),
-        overlap_min=overlap_min,
-        trim_by_posterior=trim_by_posterior,
-        engine=engine,
+        f1.lbf[f1.cs_index],
+        f2.lbf[f2.cs_index],
+        snps1=f1.snps,
+        snps2=f2.snps,
+        null_index1=f1.null_index,
+        null_index2=f2.null_index,
+        **priors,
+        **options,
     )
+    # Map credible-set ordinals back to the original component IDs.
     if len(result.summary):
-        original1 = idx1[result.summary.idx1.to_numpy(dtype=int)]
-        original2 = idx2[result.summary.idx2.to_numpy(dtype=int)]
-        result.summary["idx1"] = original1
-        result.summary["idx2"] = original2
-        result.summary["idx1_r"] = original1 + 1
-        result.summary["idx2_r"] = original2 + 1
+        for k, f in ((1, f1), (2, f2)):
+            original = f.cs_index[result.summary[f"idx{k}"].to_numpy(dtype=int)]
+            result.summary[f"idx{k}"] = original
+            result.summary[f"idx{k}_r"] = original + 1
     if "dropped_pairs" in result.metadata:
         result.metadata["dropped_pairs"] = [
-            [int(idx1[i]), int(idx2[j])] for i, j in result.metadata["dropped_pairs"]
+            [int(f1.cs_index[i]), int(f2.cs_index[j])] for i, j in result.metadata["dropped_pairs"]
         ]
     result.method = method
     result.metadata.update(meta)
@@ -494,10 +372,10 @@ def _pair_selected(
 
 
 def annotate_susie(res, snp, LD):
-    """Return a fit mapping with explicit SNP IDs, named CS members and between-CS LD.
+    """Return a fit mapping with SNP IDs, named credible sets and between-set LD.
 
-    As in R, sld is the lower triangle of the maximum pairwise r² between
-    distinct credible sets. The pre-existing fit is left intact.
+    As in R, ``sld`` holds below its diagonal the maximum r² between the
+    members of two credible sets. The input fit is not modified.
     """
     ids = val.ids(snp)
     d = dict(_fit_dict(res))
@@ -507,23 +385,25 @@ def annotate_susie(res, snp, LD):
     d["variant_ids"] = ids.tolist()
     if np.shape(d.get("lbf_variable"))[-1:] == (len(ids) + 1,) and d.get("null_index") is None:
         d["null_index"] = len(ids)
-    _, _, _, idx, members = _fit(d)
+    f = _fit(d)
     R = val.correlation(LD, len(ids), ids)
-    cs = {int(i): ids[np.asarray(c, int)].tolist() for i, c in zip(idx, members)}
-    sld = np.zeros((len(idx), len(idx)))
-    for i, left in enumerate(members):
+    sld = np.zeros((len(f.cs), len(f.cs)))
+    for i, left in enumerate(f.cs):
         for j in range(i):
-            sld[i, j] = np.max(R[np.ix_(left, members[j])] ** 2)
-    d.update(credible_sets=cs, sld=pd.DataFrame(sld, index=idx, columns=idx), pruned=False)
+            sld[i, j] = np.max(R[np.ix_(left, f.cs[j])] ** 2)
+    d.update(
+        credible_sets={int(i): ids[c].tolist() for i, c in zip(f.cs_index, f.cs)},
+        sld=pd.DataFrame(sld, index=f.cs_index, columns=f.cs_index),
+        pruned=False,
+    )
     return d
 
 
 def runsusie(d, *, maxit=100, **kwargs):
-    """Fit prusie.susie_rss on signed Z or beta/varbeta, and return an annotated mapping.
+    """Fit ``prusie.susie_rss`` to a dataset and return the annotated fit mapping.
 
-    A scalar N and signed LD following snp order are required. Additional
-    arguments, including L and max_iter, go to prusie. The iteration limit is
-    finite; inspect the returned converged flag before interpreting results.
+    Needs snp, scalar N, signed LD in SNP order and z or beta/varbeta. Other
+    keyword arguments (e.g. ``L``) go to prusie; check ``converged`` before use.
     """
     if not {"snp", "LD", "N"} <= d.keys():
         raise ValueError("runsusie requires snp, LD and N")

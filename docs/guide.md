@@ -1,4 +1,4 @@
-# User Guide & API Reference
+# User Guide
 
 ```python
 import colocx as coloc
@@ -76,11 +76,15 @@ Also accepts aligned NumPy arrays directly via `coloc.block(beta1, se1, beta2, s
 | `condition`, `block_mode` | `True`, `"pair"` | Ablation switches (`False` skips conditioning; `"none"` runs full-region blocks) |
 | `p1`, `p2`, `p12` | `1e-4`, `1e-4`, `1e-5` | Per-variant coloc priors |
 
+`coloc.block` reads only the LD columns of the selected leads, so its cost grows with the number of
+variants rather than its square; each lead's column is checked for range and symmetry when the lead is
+selected. Use `coloc.check_dataset(d)` to validate a whole LD matrix.
+
 **Return fields (`BlockColocResult`)**:
 - `pp4_max`: maximum block PP4 (locus screening score; equals full-region PP4 on fallback)
 - `pp3_at_max`: PP3 of the block achieving `pp4_max`
 - `pp4_any`: descriptive $1 - \prod_k (1 - \mathrm{PP4}_k)$
-- `blocks` / `summary`: per-block `DataFrame` (`lead1_snp`, `lead2_snp`, `n_snps`, `n_cond1`, `n_cond2`, `PP.H0.abf`..`PP.H4.abf`)
+- `blocks` / `summary`: per-block `DataFrame` (`lead1`, `lead2`, `lead1_snp`, `lead2_snp`, `nsnps`, `n_cond1`, `n_cond2`, `PP.H0.abf`..`PP.H4.abf`)
 - `full`, `leads1`, `leads2`, `fallback` (`"none"`, `"no_lead"`, `"no_overlap"`), `sdY`, `priors`, `nsnps`
 
 ### `coloc.abf`
@@ -89,7 +93,7 @@ Also accepts aligned NumPy arrays directly via `coloc.block(beta1, se1, beta2, s
 res = coloc.abf(d1, d2, p1=1e-4, p2=1e-4, p12=1e-5, prior_weights1=None, prior_weights2=None)
 ```
 
-Aligns by SNP ID automatically. Returns `ColocResult` with `.summary`, `.results` (containing `SNP.PP.H4` conditional on $H_4$), `.priors`, `.status`, and `.metadata`. Pass `engine="numba"` if `colocx[jit]` is installed.
+Aligns by SNP ID automatically. Returns `ColocResult` with `.summary`, `.results` (containing `SNP.PP.H4` conditional on $H_4$), `.priors`, `.status`, and `.metadata`.
 
 ### `coloc.signals`
 
@@ -97,7 +101,7 @@ Aligns by SNP ID automatically. Returns `ColocResult` with `.summary`, `.results
 res = coloc.signals(d1, d2, LD=R, method="mask", mode="iterative", maxhits=3, pthr=1e-6, r2thr=0.01)
 ```
 
-- `method="mask"`: masks variants with $r^2 > 	ext{r2thr}$ to earlier hits.
+- `method="mask"`: masks variants with $r^2 > \text{r2thr}$ to earlier hits.
 - `method="cond"`: stepwise summary-statistic conditioning (requires `beta`, `varbeta`, `MAF`, `N`, plus `s` for `"cc"`); supports `mode="iterative"` and `"allbutone"`.
 - If two traits have different SNP sets, pass each trait's own `LD` inside `d1["LD"]` and `d2["LD"]`.
 

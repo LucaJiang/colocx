@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from colocx._datasets import check_alignment, check_dataset, findends, subset_dataset
+from colocx._validation import LD_TILE, correlation
 
 
 def dataset():
@@ -41,6 +42,20 @@ def test_invalid(change, match):
     d.update(change)
     with pytest.raises(ValueError, match=match):
         check_dataset(d)
+
+
+@pytest.mark.parametrize(
+    "i,j,value",
+    [(5, 2 * LD_TILE + 30, 0.3), (2 * LD_TILE + 30, 5, 0.3), (LD_TILE, LD_TILE - 1, 0.3),
+     (550, 560, np.nan), (599, 0, np.inf), (3, 400, 1.2), (7, 7, 0.5)],
+)
+def test_full_ld_check_covers_every_tile(i, j, value):
+    idx = np.arange(600)
+    R = 0.95 ** np.abs(idx[:, None] - idx[None, :])
+    assert correlation(R, 600) is not None
+    R[i, j] = value
+    with pytest.raises(ValueError, match="correlation matrix"):
+        correlation(R, 600)
 
 
 def test_ld_labels_rejected():

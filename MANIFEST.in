@@ -1,5 +1,5 @@
 include README.md CHANGELOG.md THIRD_PARTY_NOTICES.md LICENSE
-recursive-include docs *.md *.png
+recursive-include docs *.md *.png *.py
 recursive-include examples *.py
 recursive-include tests *.py *.json *.R
 recursive-include .github *.yml

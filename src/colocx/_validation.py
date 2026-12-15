@@ -1,11 +1,14 @@
 # Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
-"""Shared input, scalar, array, and SNP-alignment validation helpers."""
+"""Shared input validation helpers."""
 
 import warnings
 from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
+
+LD_TOL = 1e-8
+LD_TILE = 256
 
 
 def ids(values, name="snp") -> np.ndarray:
@@ -30,8 +33,6 @@ def vector(value, n: int, name: str) -> np.ndarray:
 
 
 def scalar(value, name: str, *, positive=True) -> float:
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be numeric")
     a = np.asarray(value, dtype=np.float64)
     if a.ndim != 0 or not np.isfinite(a) or (positive and a <= 0):
         raise ValueError(f"{name} must be a finite {'positive ' if positive else ''}scalar")
@@ -39,13 +40,12 @@ def scalar(value, name: str, *, positive=True) -> float:
 
 
 def int_scalar(value, name: str, *, min_value: int = 1, max_value: int | None = None) -> int:
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+    if not isinstance(value, (int, np.integer)):
         raise ValueError(f"{name} must be an integer")
-    v = int(value)
-    if v < min_value or (max_value is not None and v > max_value):
+    if value < min_value or (max_value is not None and value > max_value):
         hi = f" and <= {max_value}" if max_value is not None else ""
         raise ValueError(f"{name} must be an integer >= {min_value}{hi}")
-    return v
+    return int(value)
 
 
 def prob(value, name: str, *, allow_zero: bool = False, strict_upper: bool = False) -> float:
@@ -57,18 +57,15 @@ def prob(value, name: str, *, allow_zero: bool = False, strict_upper: bool = Fal
     return v
 
 
-def signed_z(d: Mapping, n: int, *, prefer_z: bool = True) -> np.ndarray:
-    """Extract signed z-scores from z or beta/varbeta."""
-    has_bv = "beta" in d and "varbeta" in d
-    if prefer_z and "z" in d:
+def signed_z(d: Mapping, n: int) -> np.ndarray:
+    """Signed z-scores from z, or else from beta/varbeta."""
+    if "z" in d:
         return vector(d["z"], n, "z")
-    if has_bv:
+    if "beta" in d and "varbeta" in d:
         v = vector(d["varbeta"], n, "varbeta")
         if np.any(v <= 0):
             raise ValueError("varbeta must be positive")
         return vector(d["beta"], n, "beta") / np.sqrt(v)
-    if "z" in d:
-        return vector(d["z"], n, "z")
     raise ValueError("requires signed z or beta and varbeta")
 
 
@@ -105,19 +102,41 @@ def datasets(dataset1, dataset2, MAF=None):
     return d1, d2
 
 
-def correlation(matrix, n, snp=None):
-    """Validate signed LD. When labeled, both axes must follow the supplied IDs."""
+def ld_matrix(matrix, n, snp=None) -> np.ndarray:
+    """Signed LD as float64, checking only shape, labels and the unit diagonal."""
     if isinstance(matrix, pd.DataFrame) and snp is not None:
         for axis in (matrix.index, matrix.columns):
             if not np.array_equal(axis.astype(str), np.asarray(snp, dtype=str)):
                 raise ValueError("LD labels must match the dataset SNP order on both axes")
     R = np.asarray(matrix, dtype=float)
-    if R.shape != (n, n) or not np.isfinite(R).all():
-        raise ValueError(f"LD must be a finite {n} by {n} matrix in SNP order")
-    if not np.allclose(R, R.T, atol=1e-8, rtol=0) or not np.allclose(np.diag(R), 1):
-        raise ValueError("LD must be a symmetric correlation matrix with unit diagonal")
-    if np.any(np.abs(R) > 1 + 1e-8):
-        raise ValueError("LD correlations must lie in [-1, 1]")
+    if R.shape != (n, n) or not np.allclose(np.diagonal(R), 1):
+        raise ValueError(f"LD must be a {n} by {n} correlation matrix in SNP order")
+    return R
+
+
+def _ld_entries_ok(entries, transposed) -> bool:
+    # NaN fails both comparisons.
+    return np.abs(entries).max() <= 1 + LD_TOL and np.abs(entries - transposed).max() <= LD_TOL
+
+
+def check_ld_columns(R, columns) -> None:
+    """Check that the given LD columns are finite, in [-1, 1] and equal the rows."""
+    if not _ld_entries_ok(R[:, columns], R[columns].T):
+        raise ValueError("LD must be a symmetric correlation matrix with entries in [-1, 1]")
+
+
+def correlation(matrix, n, snp=None) -> np.ndarray:
+    """Validate a full signed LD matrix."""
+    R = ld_matrix(matrix, n, snp)
+    # Compare upper-triangle tiles with transposed lower ones in cache-sized
+    # blocks; symmetry then bounds the lower triangle as well.
+    for i in range(0, n, LD_TILE):
+        for j in range(i, n, LD_TILE):
+            upper = R[i : i + LD_TILE, j : j + LD_TILE]
+            if not _ld_entries_ok(upper, R[j : j + LD_TILE, i : i + LD_TILE].T):
+                raise ValueError(
+                    "LD must be a symmetric correlation matrix with entries in [-1, 1]"
+                )
     return R
 
 

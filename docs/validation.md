@@ -18,8 +18,8 @@ All fallback states, selected lead counts, pair counts, and `no_cs` statuses mat
 ## Test Suite
 
 The unit test suite covers:
-- **ABF & math kernel**: brute-force configuration enumeration, extreme log-BF stability, SNP-order invariance, partial overlaps, prior weights, `sdY_est`, and optional Numba parity.
-- **coloc.block**: 12 synthetic regression cases, signed allele-recoding invariance, trait symmetry, fallback paths, `n_ref` adjustments, and invalid-input checks.
+- **ABF kernel**: decimal enumeration of every configuration, extreme log-BF stability, `logsumexp` identity with SciPy, SNP-order invariance, partial overlaps, prior weights, `sdY_est`, and optional `pycoloc` 0.2.2 parity (`tests/test_reference.py`).
+- **coloc.block**: 12 archived regression cases, signed allele-recoding invariance, trait symmetry, fallback equal to `coloc.abf`, `n_ref` acting only on conditioned blocks, lead-column LD checks, and invalid-input checks.
 - **coloc.signals & fine-mapping**: 7 synthetic reference cases generated with R `coloc` 5.2.3 (`tests/generate_signals_reference.R`) plus R `coloc` 6.0.3 fine-mapping and prior sensitivity checks.
 - **Datasets & plotting**: `check_dataset`, `check_alignment`, `findends`, `subset_dataset`, headless rendering of all plot functions, and `sensitivity` intervals.
 
@@ -38,4 +38,14 @@ To regenerate the R `coloc.signals` reference fixtures (requires R `coloc` 5.2.3
 
 ```sh
 Rscript tests/generate_signals_reference.R
+```
+
+## Documentation Site
+
+The site at <https://lucajiang.github.io/colocx/> is built with Sphinx and MyST from `docs/` and
+deployed by `.github/workflows/docs.yml` on every push to `master`. To build it locally:
+
+```sh
+python -m pip install '.[docs]'
+python -m sphinx -W -b html docs docs/_build/html
 ```

@@ -9,8 +9,7 @@ import pandas as pd
 from scipy.special import ndtri_exp
 
 from . import _validation as val
-from ._abf import estimate_sdY, wakefield
-from ._math import combine, h4_status
+from ._abf import combine, estimate_sdY, h4_status, wakefield
 from .result import HYPOTHESES, ColocResult
 
 
@@ -97,19 +96,18 @@ def _dataset_columns(dataset, effect_priors=None):
 
 
 def _align_columns(left, right):
-    if not np.array_equal(left["snp"], right["snp"]):
-        return pd.DataFrame(left).merge(
-            pd.DataFrame(right), on="snp", suffixes=(".df1", ".df2"), sort=True
-        )
-    # Already paired row for row. Build just the final table, preserving the
-    # sorted merge's column order and suffixes for optional fields.
+    """Inner-join two column dicts on unique snp IDs, sorted by ID like R's merge."""
+    if np.array_equal(left["snp"], right["snp"]):
+        i = j = np.argsort(left["snp"], kind="stable")
+    else:
+        _, i, j = np.intersect1d(left["snp"], right["snp"], assume_unique=True, return_indices=True)
     shared = (left.keys() & right.keys()) - {"snp"}
-    columns = {"snp": left["snp"]}
-    for data, suffix in ((left, ".df1"), (right, ".df2")):
+    columns = {"snp": left["snp"][i]}
+    for data, rows, suffix in ((left, i, ".df1"), (right, j, ".df2")):
         for key, values in data.items():
             if key != "snp":
-                columns[key + suffix if key in shared else key] = values
-    return pd.DataFrame(columns).sort_values("snp", ignore_index=True)
+                columns[key + suffix if key in shared else key] = values[rows]
+    return columns
 
 
 def abf(
@@ -123,58 +121,33 @@ def abf(
     prior_weights2=None,
     MAF=None,
     effect_priors: Mapping | None = None,
-    engine: str = "numpy",
 ) -> ColocResult:
-    """Colocalise two traits under at most one causal variant per trait.
+    """Colocalise two traits under at most one causal variant per trait (coloc 6.0.3).
 
     Parameters
     ----------
     dataset1, dataset2 : mapping
         Unique ``snp`` IDs, ``type`` ('quant' or 'cc'), and either beta/varbeta
-        or pvalues/MAF/N vectors. beta for cc is log(OR); varbeta is SE².
-        Quant beta requires sdY or MAF/N for official sdY estimation. The
-        pvalue cc path also requires scalar case fraction s. beta/varbeta
-        takes precedence. N is a scalar; no LD is required.
+        (preferred; log OR for cc) or pvalues/MAF/N, plus case fraction ``s``
+        for cc P values. Quantitative beta needs sdY, or MAF and N to estimate
+        it. SNPs are aligned by ID.
     p1, p2, p12 : float
-        Positive scalar SNP priors. Defaults 1e-4, 1e-4, 1e-5; large-region
-        adjustment follows pinned coloc 6.0.3 before/after intersection.
+        Per-SNP priors, reduced to 1/(nsnps+1) when nsnps*p >= 1.
     prior_weights1, prior_weights2 : mapping, pandas.Series or array, optional
-        Nonnegative finite weights, positive total on common SNPs. Keys must
-        exactly match each input's SNP IDs; arrays bind to input SNP order.
-        Intersection is followed by renormalisation. Fine-mapping priors are
-        a separate parameter and must not be copied automatically here.
+        Nonnegative SNP weights keyed by ID (arrays follow input order),
+        renormalized on the common SNPs.
     MAF : mapping or array, optional
-        Shared fallback frequency. Arrays require identical input SNP order.
+        Frequencies shared by both traits; arrays need identical SNP order.
     effect_priors : mapping, optional
-        Prior SDs, default {'quant': 0.15, 'cc': 0.2}. Quant is multiplied by
-        sdY on the estimate path. Explicit nondefaults are honored here,
-        unlike the pinned R public wrapper which silently drops this option.
-        P-value ABFs use fixed SDs (quant: 0.15 on a unit-variance phenotype;
-        cc: 0.2 on the logOR scale). Explicit effect_priors with an active
-        P-value branch raises ValueError. SDs are squared to obtain variance W.
-    engine : {'numpy', 'numba'}
-        Stable O(m) H3 reduction. Numba is optional, without fastmath.
+        Prior SDs, default {'quant': 0.15, 'cc': 0.2}; quant is multiplied by
+        sdY. Not available for P-value input.
 
     Returns
     -------
     ColocResult
-        One-row summary, per-SNP ABFs and conditional shared probabilities.
-
-    Raises
-    ------
-    ValueError
-        Invalid statistics, priors or weights. No overlap instead returns
-        status='no_overlap' with an empty summary, never H4=0.
-
-    Notes
-    -----
-    SNP.PP.H4 is conditional on H4 and includes both coloc weights;
-    SNP.PP.H4.weighted is an alias. SNPs are aligned by ID; conflicting
-    shared positions raise rather than silently changing the analysis support.
-
-    References
-    ----------
-    coloc 6.0.3, claudia.R: process.dataset, combine_abf_weighted, coloc.abf.
+        One-row summary, and per-SNP ABFs with SNP.PP.H4, the posterior of
+        each SNP being shared given H4 (SNP.PP.H4.weighted is an alias).
+        Without common SNPs, status is 'no_overlap' and the summary is empty.
 
     Examples
     --------
@@ -199,31 +172,32 @@ def abf(
     pri["p1"] = val.adjust_prior(pri["p1"], n1, "p1")
     pri["p2"] = val.adjust_prior(pri["p2"], n2, "p2")
     merged = _align_columns(cols1, cols2)
+    nsnps = len(merged["snp"])
     meta = {"dataset1": meta1, "dataset2": meta2, "input_nsnps": [n1, n2]}
-    if not len(merged):
+    if not nsnps:
         return ColocResult(
             pd.DataFrame(columns=["nsnps", *HYPOTHESES]),
-            merged,
+            pd.DataFrame(merged),
             pri,
             "coloc.abf",
             "no_overlap",
             metadata=meta,
         )
-    if "position.df1" in merged and "position.df2" in merged:
+    if "position.df1" in merged:
         if not np.array_equal(merged["position.df1"], merged["position.df2"]):
             raise ValueError("shared SNPs have conflicting positions")
         merged["position"] = merged.pop("position.df1")
         merged.pop("position.df2")
-    pri["p12"] = val.adjust_prior(pri["p12"], len(merged), "p12")
-    w1, w2 = val.subset_weights(w1, merged.snp), val.subset_weights(w2, merged.snp)
-    l1, l2 = merged["lABF.df1"].to_numpy(), merged["lABF.df2"].to_numpy()
-    pp, snp_pp, log_u = combine(l1, l2, pri, w1, w2, engine)
+    pri["p12"] = val.adjust_prior(pri["p12"], nsnps, "p12")
+    w1, w2 = val.subset_weights(w1, merged["snp"]), val.subset_weights(w2, merged["snp"])
+    l1, l2 = merged["lABF.df1"], merged["lABF.df2"]
+    pp, snp_pp, log_u = combine(l1, l2, pri, w1, w2)
     merged["internal.sum.lABF"] = l1 + l2
-    merged["SNP.PP.H4"], merged["SNP.PP.H4.weighted"] = snp_pp, snp_pp
+    merged["SNP.PP.H4"] = merged["SNP.PP.H4.weighted"] = snp_pp
     summary = pd.DataFrame(
         [
             dict(
-                nsnps=len(merged),
+                nsnps=nsnps,
                 logU3=log_u[3],
                 logU4=log_u[4],
                 h4_status=h4_status(log_u[4], pp[4]),
@@ -233,7 +207,7 @@ def abf(
     )
     return ColocResult(
         summary,
-        merged,
+        pd.DataFrame(merged),
         pri,
         "coloc.abf",
         weights={"prior_weights1": w1, "prior_weights2": w2},

@@ -7,8 +7,7 @@ import pandas as pd
 from scipy.special import ndtri_exp, softmax
 
 from . import _validation as val
-from ._abf import wakefield
-from ._math import log_weights
+from ._abf import log_weights, wakefield
 from ._pairing import _matrix
 from ._signals import _condition, _fine_map, _linear_model, _selection_options
 from ._single import process_dataset as _process

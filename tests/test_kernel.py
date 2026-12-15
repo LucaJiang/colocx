@@ -1,14 +1,17 @@
 # Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
+"""The O(m) hypothesis sums against explicit enumeration of every configuration."""
+
 from decimal import Decimal, localcontext
 
 import numpy as np
 import pytest
-from colocx._math import combine, offdiag_logsum
+import scipy.special
+from colocx._abf import combine, logsumexp, offdiag_logsum
 from numpy.testing import assert_allclose
 
 
 def enumerate_hypotheses(l1, l2, p, w1=None, w2=None):
-    # Independent small-fixture oracle, explicitly enumerating every model.
+    # Independent small-fixture oracle in 80-digit decimal arithmetic.
     with localcontext() as ctx:
         ctx.prec = 80
 
@@ -38,21 +41,26 @@ def enumerate_hypotheses(l1, l2, p, w1=None, w2=None):
     "w1,w2",
     [
         (None, None),
-        ([1, 1, 1], [1, 1, 1]),
         ([1, 2, 4], None),
         (None, [4, 2, 1]),
         ([1, 2, 4], [4, 2, 1]),
         ([0, 1, 2], [2, 1, 0]),
     ],
 )
-@pytest.mark.parametrize("engine", ["numpy", "numba"])
-def test_decimal_model_enumeration(w1, w2, engine):
-    if engine == "numba":
-        pytest.importorskip("numba")
+def test_decimal_model_enumeration(w1, w2):
     l1, l2 = [1.0, 4.0, -2.0], [3.0, 2.0, -1.0]
     p = dict(p1=1e-4, p2=2e-4, p12=1e-5)
-    actual, _, _ = combine(np.array(l1), np.array(l2), p, w1, w2, engine)
+    actual, _, _ = combine(np.array(l1), np.array(l2), p, w1, w2)
     assert_allclose(actual, enumerate_hypotheses(l1, l2, p, w1, w2), atol=2e-15, rtol=2e-14)
+
+
+@pytest.mark.parametrize("m", [1, 2, 37])
+def test_wide_log_bf_spread_matches_pairwise_sum(m):
+    rng = np.random.default_rng(m)
+    a, b = rng.normal(0, 100, (2, m))
+    distinct = [a[j] + b[k] for j in range(m) for k in range(m) if j != k]
+    expected = scipy.special.logsumexp(distinct) if distinct else -np.inf
+    assert offdiag_logsum(a, b) == pytest.approx(expected, rel=1e-13)
 
 
 def test_h3_extreme_coincident_lead_does_not_cancel():
@@ -77,6 +85,23 @@ def test_weights_scaling_extreme_and_shared_prior_not_renormalized():
     assert_allclose(base, enumerate_hypotheses(a, a, p, [1, 2, 3], [3, 2, 1]), atol=1e-14)
 
 
-def test_invalid_engine():
-    with pytest.raises(ValueError, match="engine"):
-        offdiag_logsum(np.array([1.0]), np.array([1.0]), "fast")
+@pytest.mark.parametrize(
+    "x",
+    [
+        np.random.default_rng(0).normal(0, 50, 500),
+        [5.0, 5.0, 1.0],
+        [-np.inf, -np.inf],
+        [-np.inf, 2.0],
+        [1.0, np.inf],
+        [3.0],
+        [],
+    ],
+)
+def test_logsumexp_equals_scipy(x):
+    assert logsumexp(x) == scipy.special.logsumexp(x)
+
+
+def test_logsumexp_rows_equal_scipy():
+    x = np.random.default_rng(1).normal(0, 4, (4, 30))
+    x[2] = -np.inf
+    np.testing.assert_array_equal(logsumexp(x, axis=1), scipy.special.logsumexp(x, axis=1))

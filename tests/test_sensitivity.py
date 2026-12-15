@@ -90,7 +90,7 @@ def test_rows_and_unequal_prior_bounds():
     assert result.row == 1
     np.testing.assert_allclose(result.p12.iloc[[0, -1]], [5e-9, 5e-5])
     np.testing.assert_allclose(result.posterior.sum(axis=1), 1)
-    for row in [-1, 2, True]:
+    for row in [-1, 2, 1.0]:
         with pytest.raises(ValueError, match="row"):
             sensitivity(obj, "H4 > 0", row=row, doplot=False)
 

@@ -2,14 +2,13 @@
 
 from . import finemap
 from ._abf import estimate_sdY as sdY_est
-from ._block import block
+from ._block import BlockColocResult, block, block_coloc
 from ._datasets import check_alignment, check_dataset, findends, subset_dataset
 from ._pairing import annotate_susie, runsusie, susie, susie_bf
 from ._pairing import coloc_bf_bf as bf_bf
 from ._sensitivity import SensitivityResult, sensitivity
 from ._signals import signals
 from ._single import abf
-from .core import BlockColocResult, block_coloc
 from .finemap import FineMapResult, credible_sets, process_dataset
 from .finemap import abf as finemap_abf
 from .finemap import bf as finemap_bf
