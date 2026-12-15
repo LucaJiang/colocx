@@ -1,13 +1,10 @@
 # Sources and licenses
 
 The colocx repository includes the GNU Affero General Public License version 3
-in [LICENSE](LICENSE). The following components retain their source notices.
-
-## pycoloc
+in [LICENSE](LICENSE).
 
 The ABF and SuSiE interfaces, regional plots and tests were adapted from
-[Wenxin Jiang's pycoloc 0.2.2](https://github.com/LucaJiang/pycoloc),
-distributed under GPL-3.0-or-later. See [LICENSE.pycoloc](LICENSE.pycoloc).
+[Wenxin Jiang's earlier project, pycoloc 0.2.2](https://github.com/LucaJiang/pycoloc).
 The adaptations include `_single.py`, `_pairing.py`, `_math.py`, `_validation.py`,
 `result.py`, parts of `plotting.py` and the corresponding ABF, pairing and numerical tests. The public
 function names, shared validation, Wakefield calculations and package imports

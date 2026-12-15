@@ -15,13 +15,15 @@ from .result import HYPOTHESES, ColocResult
 
 
 def process_dataset(dataset: Mapping, effect_priors: Mapping | None = None):
-    if not isinstance(dataset, Mapping):
-        raise TypeError("dataset must be a mapping")
+    columns, meta = _dataset_columns(val.dataset(dataset), effect_priors)
+    return pd.DataFrame(columns), meta
+
+
+def _dataset_columns(dataset, effect_priors=None):
+    """Compute per-SNP columns after val.dataset(s) has normalized the IDs."""
     if dataset.get("type") not in ("quant", "cc"):
         raise ValueError("type must be 'quant' or 'cc'")
-    if "snp" not in dataset:
-        raise ValueError("dataset requires explicit snp IDs")
-    snps = val.ids(dataset["snp"])
+    snps = dataset["snp"]
     n = len(snps)
     arrays = {
         k: val.vector(dataset[k], n, k)
@@ -82,16 +84,32 @@ def process_dataset(dataset: Mapping, effect_priors: Mapping | None = None):
         sd_prior = 0.15 if dataset["type"] == "quant" else 0.2
         branch = "pvalues/MAF/N"
     r, labf = wakefield(z, V, sd_prior)
-    df = pd.DataFrame({"snp": snps, "V": V, "z": z, "r": r, "lABF": labf})
+    columns = {"snp": snps, "V": V, "z": z, "r": r, "lABF": labf}
     for k in ("position", "pvalues", "MAF"):
         if k in arrays:
-            df[k] = arrays[k]
-    return df, {
+            columns[k] = arrays[k]
+    return columns, {
         "branch": branch,
         "sdY": sd_y,
         "sdY_estimated": estimated,
         "effect_prior_sd": sd_prior,
     }
+
+
+def _align_columns(left, right):
+    if not np.array_equal(left["snp"], right["snp"]):
+        return pd.DataFrame(left).merge(
+            pd.DataFrame(right), on="snp", suffixes=(".df1", ".df2"), sort=True
+        )
+    # Already paired row for row. Build just the final table, preserving the
+    # sorted merge's column order and suffixes for optional fields.
+    shared = (left.keys() & right.keys()) - {"snp"}
+    columns = {"snp": left["snp"]}
+    for data, suffix in ((left, ".df1"), (right, ".df2")):
+        for key, values in data.items():
+            if key != "snp":
+                columns[key + suffix if key in shared else key] = values
+    return pd.DataFrame(columns).sort_values("snp", ignore_index=True)
 
 
 def abf(
@@ -167,20 +185,21 @@ def abf(
     """
     pri = val.priors(p1, p2, p12)
     d1, d2 = val.datasets(dataset1, dataset2, MAF)
-    df1, meta1 = process_dataset(d1, effect_priors)
-    df2, meta2 = process_dataset(d2, effect_priors)
-    w1 = val.weights(prior_weights1, df1.snp.to_numpy(), "prior_weights1")
-    w2 = val.weights(prior_weights2, df2.snp.to_numpy(), "prior_weights2")
+    cols1, meta1 = _dataset_columns(d1, effect_priors)
+    cols2, meta2 = _dataset_columns(d2, effect_priors)
+    w1 = val.weights(prior_weights1, d1["snp"], "prior_weights1")
+    w2 = val.weights(prior_weights2, d2["snp"], "prior_weights2")
     if w1 is not None and w2 is not None:
         warnings.warn(
             "both trait weights supplied; derive them from independent information",
             UserWarning,
             stacklevel=2,
         )
-    pri["p1"] = val.adjust_prior(pri["p1"], len(df1), "p1")
-    pri["p2"] = val.adjust_prior(pri["p2"], len(df2), "p2")
-    merged = df1.merge(df2, on="snp", suffixes=(".df1", ".df2"), sort=True)
-    meta = {"dataset1": meta1, "dataset2": meta2, "input_nsnps": [len(df1), len(df2)]}
+    n1, n2 = len(d1["snp"]), len(d2["snp"])
+    pri["p1"] = val.adjust_prior(pri["p1"], n1, "p1")
+    pri["p2"] = val.adjust_prior(pri["p2"], n2, "p2")
+    merged = _align_columns(cols1, cols2)
+    meta = {"dataset1": meta1, "dataset2": meta2, "input_nsnps": [n1, n2]}
     if not len(merged):
         return ColocResult(
             pd.DataFrame(columns=["nsnps", *HYPOTHESES]),

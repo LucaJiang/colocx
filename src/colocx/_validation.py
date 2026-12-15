@@ -9,11 +9,15 @@ import pandas as pd
 
 
 def ids(values, name="snp") -> np.ndarray:
-    raw = np.asarray(values, dtype=object)
-    if raw.ndim != 1 or not len(raw) or pd.isna(raw).any():
+    # Fixed-width Unicode has no missing-value sentinel. Other inputs must be
+    # checked before conversion so None, NaN and pd.NA cannot become IDs.
+    unicode_array = isinstance(values, np.ndarray) and values.dtype.kind == "U"
+    raw = np.asarray(values, dtype=None if unicode_array else object)
+    if raw.ndim != 1 or not len(raw) or (not unicode_array and pd.isna(raw).any()):
         raise ValueError(f"{name} must be a nonempty one-dimensional sequence without missing IDs")
-    out = raw.astype(str)
-    if np.any(out == "") or len(set(out)) != len(out):
+    out = raw.copy() if unicode_array else raw.astype(str)
+    unique = set(out.tolist())
+    if "" in unique or len(unique) != len(out):
         raise ValueError(f"{name} must contain unique nonempty IDs")
     return out
 
@@ -76,15 +80,18 @@ def check_positions(snps1, pos1, snps2, pos2) -> None:
             raise ValueError("shared SNPs have conflicting positions")
 
 
+def dataset(data):
+    """Copy a trait mapping and normalize its SNP IDs once, before alignment."""
+    if not isinstance(data, Mapping):
+        raise TypeError("dataset must be a mapping")
+    if "snp" not in data:
+        raise ValueError("dataset requires explicit snp IDs")
+    return dict(data, snp=ids(data["snp"]))
+
+
 def datasets(dataset1, dataset2, MAF=None):
     """Copy both mappings and bind any shared frequency vector by SNP ID."""
-    if not all(isinstance(d, Mapping) for d in (dataset1, dataset2)):
-        raise TypeError("dataset1 and dataset2 must be mappings")
-    d1, d2 = dict(dataset1), dict(dataset2)
-    for d in (d1, d2):
-        if "snp" not in d:
-            raise ValueError("dataset requires explicit snp IDs")
-        d["snp"] = ids(d["snp"])
+    d1, d2 = dataset(dataset1), dataset(dataset2)
     if MAF is not None:
         if isinstance(MAF, Mapping):
             for d in (d1, d2):

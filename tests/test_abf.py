@@ -3,6 +3,7 @@ import copy
 
 import colocx as coloc
 import numpy as np
+import pandas as pd
 import pytest
 from colocx._single import process_dataset
 from colocx.result import HYPOTHESES
@@ -68,6 +69,39 @@ def test_weights_id_alignment_partial_overlap(datasets):
     part = coloc.abf(d1, d2, prior_weights1=w1, prior_weights2={s: w2[s] for s in d2["snp"]})
     assert part.nsnps == 3
     assert part.weights["prior_weights1"].index.tolist() == ["a", "b", "d"]
+
+
+def test_aligned_abf_matches_permuted_trait_with_optional_columns(datasets):
+    ids = np.array(["rs2", "rs10", "α", "rs1"])
+    left, right = (dict(d, snp=ids) for d in datasets)
+    del left["MAF"], right["pvalues"]
+    weights = np.array([0.0, 2.0, 1.0, 4.0])
+    aligned = coloc.abf(left, right, prior_weights2=weights)
+    order = [1, 3, 0, 2]
+    permuted = {
+        k: np.asarray(v)[order] if isinstance(v, (list, np.ndarray)) else v
+        for k, v in right.items()
+    }
+    other = coloc.abf(left, permuted, prior_weights2=weights[order])
+    assert aligned.results.snp.tolist() == ["rs1", "rs10", "rs2", "α"]
+    assert {"MAF", "pvalues", "position"} <= set(aligned.results)
+    pd.testing.assert_frame_equal(aligned.results, other.results, check_exact=True)
+    pd.testing.assert_frame_equal(aligned.summary, other.summary, check_exact=True)
+    pd.testing.assert_series_equal(aligned.weights["prior_weights2"], other.weights["prior_weights2"])
+
+
+@pytest.mark.parametrize(
+    "bad_ids",
+    [
+        np.array(["a", "b", "b", "c"]),
+        np.array(["a", "", "b", "c"]),
+        np.array(["a", None, "b", "c"], dtype=object),
+        [1, "1", "b", "c"],
+    ],
+)
+def test_invalid_ids_before_and_after_string_conversion(datasets, bad_ids):
+    with pytest.raises(ValueError, match="IDs"):
+        coloc.abf(datasets[0], dict(datasets[1], snp=bad_ids))
 
 
 def test_weighted_snp_field_corrects_reference(datasets):

@@ -87,7 +87,7 @@ See [examples/synthetic.py](examples/synthetic.py) for all four methods and
 - [User Guide & API Reference](docs/guide.md) — R `coloc` mapping, datasets, colocalization methods, fine-mapping, sensitivity, and plotting
 - [Statistical Method & Input Harmonization](docs/method.md) — equations for `coloc.block` and `coloc.signals`, LD alignment, and caveats
 - [Numerical Validation & Development](docs/validation.md) — benchmark parity against R `coloc` / `pycoloc`, test suite, and build commands
-- [Third-Party Notices](THIRD_PARTY_NOTICES.md) — attribution and licenses (GPL-3.0-or-later)
+- [License](LICENSE) and [source acknowledgments](THIRD_PARTY_NOTICES.md)
 
 ## References
 

@@ -13,7 +13,7 @@ from scipy.special import expit, logit, logsumexp, ndtri_exp
 
 from . import _validation as val
 from ._abf import wakefield
-from ._single import process_dataset
+from ._single import _dataset_columns
 from .result import HYPOTHESES, ColocResult
 
 
@@ -211,8 +211,8 @@ def signals(
             R = matrices[0]
         else:
             R = val.correlation(matrix, len(d["snp"]), d["snp"])
-        df, meta = process_dataset(d)
-        frames.append(df)
+        columns, meta = _dataset_columns(d)
+        frames.append(pd.DataFrame(columns))
         metas.append(meta)
         matrices.append(R)
     common, i, j = np.intersect1d(d1["snp"], d2["snp"], return_indices=True)

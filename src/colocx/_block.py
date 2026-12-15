@@ -5,7 +5,7 @@ from collections.abc import Mapping
 import numpy as np
 
 from . import _validation as val
-from ._single import process_dataset
+from ._single import _dataset_columns
 from .core import BlockColocResult, block_coloc
 
 
@@ -46,13 +46,13 @@ def _block_datasets(dataset1, dataset2, LD=None, *, MAF=None, **options):
                     raise ValueError("coloc.block requires one common LD matrix")
     if LD is None:
         raise ValueError("coloc.block requires signed LD")
-    df1, meta1 = process_dataset(d1)
-    df2, meta2 = process_dataset(d2)
+    cols1, meta1 = _dataset_columns(d1)
+    cols2, meta2 = _dataset_columns(d2)
     return block_coloc(
         d1["beta"],
-        np.sqrt(df1.V.to_numpy()),
+        np.sqrt(cols1["V"]),
         d2["beta"],
-        np.sqrt(df2.V.to_numpy()),
+        np.sqrt(cols2["V"]),
         LD,
         snp=snp,
         type1=d1["type"],

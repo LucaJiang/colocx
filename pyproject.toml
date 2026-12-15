@@ -7,7 +7,7 @@ name = "colocx"
 version = "0.1.0.dev0"
 description = "Bayesian colocalization with coloc.block, ABF, SuSiE and multi-signal analysis"
 readme = "README.md"
-license-files = ["LICENSE", "LICENSE.pycoloc", "THIRD_PARTY_NOTICES.md"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [
   { name = "Wenxin Jiang", email = "wx.jiang@my.cityu.edu.hk" },
   { name = "Jian Yin" },
