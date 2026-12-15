@@ -131,9 +131,9 @@ def coloc_bf_bf(
     [0]
     """
     pri = val.priors(p1, p2, p12)
-    cutoff = val.scalar(overlap_min, "overlap_min", positive=False)
-    if not 0 <= cutoff <= 1 or not isinstance(trim_by_posterior, (bool, np.bool_)):
-        raise ValueError("overlap_min must be in [0,1] and trim_by_posterior must be bool")
+    cutoff = val.prob(overlap_min, "overlap_min", allow_zero=True)
+    if not isinstance(trim_by_posterior, (bool, np.bool_)):
+        raise ValueError("trim_by_posterior must be bool")
     a, s1 = _matrix(bf1, snps1, null_index1, "bf1")
     b, s2 = _matrix(bf2, snps2, null_index2, "bf2")
     w1 = val.weights(prior_weights1, s1, "prior_weights1")
@@ -532,15 +532,7 @@ def runsusie(d, *, maxit=100, **kwargs):
     if n <= 1:
         raise ValueError("runsusie requires N > 1")
     R = val.correlation(d["LD"], len(ids), ids)
-    if "z" in d:
-        z = val.vector(d["z"], len(ids), "z")
-    elif {"beta", "varbeta"} <= d.keys():
-        v = val.vector(d["varbeta"], len(ids), "varbeta")
-        if np.any(v <= 0):
-            raise ValueError("varbeta must be positive")
-        z = val.vector(d["beta"], len(ids), "beta") / np.sqrt(v)
-    else:
-        raise ValueError("runsusie needs signed z or beta and varbeta")
+    z = val.signed_z(d, len(ids))
     try:
         from prusie import susie_rss
     except ImportError as exc:

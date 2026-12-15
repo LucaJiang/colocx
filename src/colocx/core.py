@@ -1,7 +1,4 @@
-"""Lead-defined LD blocks and conditional approximate-Bayes-factor colocalization.
-
-See docs/method.md for equations, assumptions, and interpretation of locus scores.
-"""
+"""Lead-defined LD blocks and conditional approximate-Bayes-factor colocalization."""
 
 from __future__ import annotations
 
@@ -10,8 +7,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from ._abf import _is_real_scalar, estimate_sdY, hypothesis_posterior, wakefield
-from ._validation import correlation
+from . import _validation as val
+from ._abf import estimate_sdY, hypothesis_posterior, wakefield
 from .leads import conditional_z, lead_windows, overlapping_pairs, select_leads_stepwise
 from .result import HYPOTHESES
 
@@ -20,10 +17,9 @@ from .result import HYPOTHESES
 class BlockColocResult:
     """Locus-level coloc.block output.
 
-    ``pp4_max`` is the primary score (max block PP4); ``pp4_any`` is
-    ``1 - prod(1 - PP4_k)``. ``full`` holds full-region coloc.abf posteriors.
-    ``fallback`` is "none", "no_lead", or "no_overlap"; with a fallback, all
-    scores equal full-region coloc.abf.
+    ``pp4_max`` is the maximum block PP4 (a locus screening score); ``pp4_any``
+    is ``1 - prod(1 - PP4_k)``. ``full`` holds full-region coloc.abf posteriors
+    and ``fallback`` is ``"none"``, ``"no_lead"``, or ``"no_overlap"``.
     """
 
     method = "coloc.block"
@@ -55,10 +51,7 @@ class BlockColocResult:
 
 
 def abf_posteriors(z1, V1, z2, V2, sd_prior1, sd_prior2, p1=1e-4, p2=1e-4, p12=1e-5):
-    """coloc.abf H0..H4 on aligned arrays with an O(m) configuration sum.
-
-    Applies coloc's large-region prior adjustment (p * nsnps >= 1).
-    """
+    """coloc.abf H0..H4 posteriors on aligned arrays with O(m) configuration sums."""
     pp = hypothesis_posterior(
         wakefield(z1, V1, sd_prior1)[1],
         wakefield(z2, V2, sd_prior2)[1],
@@ -97,104 +90,44 @@ def block_coloc(
     p2=1e-4,
     p12=1e-5,
 ) -> BlockColocResult:
-    """Run coloc.block on aligned effect and standard error vectors.
-
-    Parameters
-    ----------
-    beta1, se1, beta2, se2 : array_like
-        Marginal effects (log-OR for "cc") and standard errors, same SNP order.
-    R : ndarray
-        Signed LD correlation matrix in the same SNP and effect-allele order.
-    snp : sequence of str, optional
-        SNP IDs (default "snp0", "snp1", ...), reported for block leads.
-    maf, n1, n2 : optional
-        Used to estimate sdY of quantitative traits when sdY is unknown
-        (coloc's estimator, on the full region); n1 and n2 also enter the LD
-        error variance when ``n_ref`` is given.
-    type1, type2 : {"quant", "cc"}
-    n_ref : int, optional
-        Number of individuals the LD matrix was computed from. When given,
-        each block's conditional posterior accounts for LD estimation error
-        with variance 1/n_ref + 1/n_t (docs/method.md); recommended with a
-        reference panel and a large GWAS. Without it, LD is taken as exact.
-    p_lead, p_lead_next : float
-        Two-sided p-value thresholds for the first and later (conditional) leads.
-        Passing ``p_lead_next=None`` uses ``p_lead`` for all leads.
-    max_leads, r2_lead_max : int, float
-        At most ``max_leads`` leads per trait, pairwise r^2 below
-        ``r2_lead_max``.
-    r2_window : float
-        SNPs with r^2 >= r2_window to a lead form its window; overlapping
-        trait-1 / trait-2 windows form a block.
-    v_min : float
-        Drop SNPs whose residual genotype variance after conditioning is below
-        ``v_min`` in either trait.
-    condition : bool
-        Condition each trait on all selected leads except the focal lead
-        (ablation: False).
-    block_mode : {"pair", "none"}
-        "pair": coloc.abf on each block. "none" (ablation): the same lead
-        pairs and conditioning, but coloc.abf on the full region.
-    p1, p2, p12 : float
-        coloc per-SNP priors.
-    """
-    beta1, se1 = np.asarray(beta1, float), np.asarray(se1, float)
-    beta2, se2 = np.asarray(beta2, float), np.asarray(se2, float)
+    """Run coloc.block on aligned effect and standard-error vectors."""
+    beta1 = np.asarray(beta1, dtype=float)
     m = beta1.size
-    if not (
-        beta1.ndim == se1.ndim == beta2.ndim == se2.ndim == 1
-        and m > 0
-        and se1.size == beta2.size == se2.size == m
-    ):
+    if beta1.ndim != 1 or m == 0:
         raise ValueError("summary statistics and R must share one SNP order")
-    R = correlation(R, m, snp)
-    if not all(np.isfinite(a).all() for a in (beta1, se1, beta2, se2)):
-        raise ValueError("effects, standard errors, and LD must be finite")
+    beta1 = val.vector(beta1, m, "beta1")
+    se1 = val.vector(se1, m, "se1")
+    beta2 = val.vector(beta2, m, "beta2")
+    se2 = val.vector(se2, m, "se2")
     if np.any(se1 <= 0) or np.any(se2 <= 0):
         raise ValueError("standard errors must be positive")
+    snp = val.ids(snp if snp is not None else [f"snp{i}" for i in range(m)])
+    if len(snp) != m:
+        raise ValueError("snp must have one nonmissing ID per variant")
+    R = val.correlation(R, m, snp)
+
     if type1 not in ("quant", "cc") or type2 not in ("quant", "cc"):
         raise ValueError("trait types must be 'quant' or 'cc'")
-    for name, value in (
-        ("n1", n1),
-        ("n2", n2),
-        ("n_ref", n_ref),
-        ("sdY1", sdY1),
-        ("sdY2", sdY2),
-    ):
-        if value is not None and (not _is_real_scalar(value) or value <= 0):
-            raise ValueError(f"{name} must be a positive finite scalar")
-    if p_lead_next is None:
-        p_lead_next = p_lead
-    for name, value in (
-        ("p_lead", p_lead),
-        ("p_lead_next", p_lead_next),
-        ("r2_lead_max", r2_lead_max),
-        ("r2_window", r2_window),
-        ("v_min", v_min),
-    ):
-        if not _is_real_scalar(value) or not 0 < value <= 1:
-            raise ValueError(f"{name} must be a finite scalar in (0, 1]")
-    if (
-        isinstance(max_leads, (bool, np.bool_))
-        or not isinstance(max_leads, (int, np.integer))
-        or max_leads < 1
-    ):
-        raise ValueError("max_leads must be a positive integer")
+    n1 = None if n1 is None else val.scalar(n1, "n1")
+    n2 = None if n2 is None else val.scalar(n2, "n2")
+    n_ref = None if n_ref is None else val.scalar(n_ref, "n_ref")
+    sdY1 = None if sdY1 is None else val.scalar(sdY1, "sdY1")
+    sdY2 = None if sdY2 is None else val.scalar(sdY2, "sdY2")
+    p_lead = val.prob(p_lead, "p_lead")
+    p_lead_next = p_lead if p_lead_next is None else val.prob(p_lead_next, "p_lead_next")
+    r2_lead_max = val.prob(r2_lead_max, "r2_lead_max")
+    r2_window = val.prob(r2_window, "r2_window")
+    v_min = val.prob(v_min, "v_min")
+    max_leads = val.int_scalar(max_leads, "max_leads")
     if not isinstance(condition, (bool, np.bool_)):
         raise ValueError("condition must be a boolean")
-    if maf is not None:
-        maf = np.asarray(maf, float)
-        if maf.shape != (m,) or not np.isfinite(maf).all() or np.any((maf <= 0) | (maf >= 1)):
-            raise ValueError("maf must be a finite vector of length m in (0, 1)")
     if block_mode not in ("pair", "none"):
         raise ValueError("block_mode must be 'pair' or 'none'")
-    snp = np.asarray(snp if snp is not None else [f"snp{i}" for i in range(m)], dtype=object)
-    if snp.shape != (m,) or pd.isna(snp).any():
-        raise ValueError("snp must have one nonmissing ID per variant")
-    snp = snp.astype(str)
-    if np.any(snp == "") or len(set(snp)) != m:
-        raise ValueError("snp IDs must be unique and nonempty")
-    priors = dict(p1=p1, p2=p2, p12=p12)
+    if maf is not None:
+        maf = val.vector(maf, m, "maf")
+        if np.any((maf <= 0) | (maf >= 1)):
+            raise ValueError("maf must lie strictly in (0, 1)")
+    priors = val.priors(p1, p2, p12)
 
     with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
         V1, V2 = se1**2, se2**2
@@ -258,7 +191,6 @@ def block_coloc(
         keep = (v1 >= v_min) & (v2 >= v_min)
         s = snps[keep]
         if s.size:
-            # Joint-effect variance se^2 * v_eff / v^2 (se^2 / v without LD error).
             pp = run(
                 zc1[keep],
                 V1[s] * ve1[keep] / v1[keep] ** 2,

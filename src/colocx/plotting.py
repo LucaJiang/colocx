@@ -9,6 +9,26 @@ from scipy.special import log_ndtr, ndtri
 from . import _validation as val
 from .result import HYPOTHESES, ColocResult
 
+TRAIT_COLORS = ("#2B5C8F", "#D95F3B")
+LEAD_COLOR = "#9E2A5B"
+SHARED_COLOR = "#2A9D8F"
+INK = "#1E293B"
+MUTED = "#64748B"
+
+
+def _pair_tracks(dataset1: Mapping, dataset2: Mapping):
+    tracks = [_track(dataset1), _track(dataset2)]
+    if tracks[0][2] != tracks[1][2]:
+        raise ValueError("both datasets must use the same chromosome")
+    val.check_positions(tracks[0][0], tracks[0][1], tracks[1][0], tracks[1][1])
+    return tracks
+
+
+def _flatten_labels(labels):
+    if isinstance(labels, Mapping):
+        return [s for group in labels.values() for s in group]
+    return [s for group in labels for s in ([group] if isinstance(group, str) else group)]
+
 
 def _track(dataset: Mapping):
     if "snp" not in dataset or "position" not in dataset or "chromosome" not in dataset:
@@ -137,13 +157,8 @@ def plot_coloc(
     """
     import matplotlib.pyplot as plt
 
-    tracks = [_track(dataset1), _track(dataset2)]
-    if tracks[0][2] != tracks[1][2]:
-        raise ValueError("both plot datasets must use the same chromosome")
+    tracks = _pair_tracks(dataset1, dataset2)
     coordinates = [dict(zip(t[0], t[1])) for t in tracks]
-    for snp in set(coordinates[0]) & set(coordinates[1]):
-        if coordinates[0][snp] != coordinates[1][snp]:
-            raise ValueError("shared SNPs have conflicting plot positions")
     result_table = getattr(result, "results", {})
     analyzed = set(result_table.get("snp", []))
     for track in tracks:
@@ -219,7 +234,7 @@ def plot_coloc(
             x,
             y,
             s=point_size,
-            color=("#3568a8" if k == 1 else "#b55c32"),
+            color=TRAIT_COLORS[k - 1],
             linewidths=0,
             label="Marginal association",
         )
@@ -251,7 +266,7 @@ def plot_coloc(
                 [y[j]],
                 marker="*",
                 s=point_size * 7,
-                c="#8b1b56",
+                c=LEAD_COLOR,
                 label="Component lead",
             )
             if annotate_leads:
@@ -271,7 +286,7 @@ def plot_coloc(
                 marker="D",
                 s=point_size * 3,
                 facecolors="none",
-                edgecolors="#26734d",
+                edgecolors=SHARED_COLOR,
                 label="Shared candidate | H4",
             )
         ax.set_title(
@@ -304,15 +319,9 @@ def _rows(summary, row):
     if row is None:
         return list(range(len(summary)))
     values = [row] if np.ndim(row) == 0 else list(row)
-    if not values or any(
-        isinstance(i, (bool, np.bool_))
-        or not isinstance(i, (int, np.integer))
-        or i < 0
-        or i >= len(summary)
-        for i in values
-    ):
+    if not values:
         raise ValueError("row must contain valid zero-based summary row indices")
-    return values
+    return [val.int_scalar(i, "zero-based row", min_value=0, max_value=len(summary) - 1) for i in values]
 
 
 def _style(ax):
@@ -448,7 +457,7 @@ def plot(
             labels.append(
                 f"{entry.get('lead1_snp', 'Full region')} / {entry.get('lead2_snp', 'Full region')}"
             )
-        ax.bar(np.arange(len(rows)), scores, color="#3568a8")
+        ax.bar(np.arange(len(rows)), scores, color=TRAIT_COLORS[0])
         ax.set(
             xticks=np.arange(len(rows)),
             xticklabels=labels,
@@ -529,7 +538,7 @@ def plot(
     return fig, axes
 
 
-def plot_datasets(d1, d2, color="#1c86ee", *, figsize=(8, 7)):
+def plot_datasets(d1, d2, color="#2B5C8F", *, figsize=(8, 7)):
     """Plot two datasets on shared position limits, highlighting common SNPs."""
     import matplotlib.pyplot as plt
 
@@ -576,13 +585,7 @@ def plot_extended_datasets(
     if snp_label != "snp":
         for dataset in datasets:
             dataset["snp"] = dataset[snp_label]
-    tracks = [_track(d) for d in datasets]
-    if tracks[0][2] != tracks[1][2]:
-        raise ValueError("both datasets must use the same chromosome")
-    coordinates = [dict(zip(t[0], t[1])) for t in tracks]
-    for snp in set(coordinates[0]) & set(coordinates[1]):
-        if coordinates[0][snp] != coordinates[1][snp]:
-            raise ValueError("shared SNPs have conflicting positions")
+    tracks = _pair_tracks(datasets[0], datasets[1])
     selected = _rows(x.summary, row)
     if len(selected) != 1:
         raise ValueError("extended plots require one comparison selected with zero-based row")
@@ -656,12 +659,8 @@ def plot_extended_datasets(
             )
             fig.colorbar(points, ax=ax, label=f"r² with {indices[k]}", shrink=0.7)
         else:
-            ax.scatter(positions / 1e6, y, color=("#3568a8", "#b55c32")[k], s=20, linewidths=0)
-        labels = default_highlights if highlights[k] is None else highlights[k]
-        if isinstance(labels, Mapping):
-            labels = [s for group in labels.values() for s in group]
-        else:
-            labels = [s for group in labels for s in ([group] if isinstance(group, str) else group)]
+            ax.scatter(positions / 1e6, y, color=TRAIT_COLORS[k], s=20, linewidths=0)
+        labels = _flatten_labels(default_highlights if highlights[k] is None else highlights[k])
         for number, label in enumerate(labels):
             matches = np.flatnonzero(snps == str(label))
             if len(matches):
@@ -696,7 +695,7 @@ def plot_extended_datasets(
         if g[0] / 1e6 <= all_positions.max() and g[1] / 1e6 >= all_positions.min()
     ]
     for j, (start, end, label, strand) in enumerate(gene_rows):
-        gene_ax.plot([start / 1e6, end / 1e6], [j, j], color="#444444", linewidth=3)
+        gene_ax.plot([start / 1e6, end / 1e6], [j, j], color="#334155", linewidth=3)
         gene_ax.text(
             (start + end) / 2e6,
             j + 0.12,
@@ -738,7 +737,7 @@ def plot_extended_datasets(
         else np.nan
     )
     ax = axes["comparison"]
-    ax.scatter(*paired, s=20, color="#3568a8", linewidths=0, alpha=0.8)
+    ax.scatter(*paired, s=20, color=TRAIT_COLORS[0], linewidths=0, alpha=0.8)
     for label, limits, line in zip(
         labels, (ax.get_xlim(), ax.get_ylim()), (ax.axvline, ax.axhline)
     ):
@@ -765,7 +764,7 @@ def plot_extended_datasets(
     )
     for (i, _), cell in table.get_celld().items():
         cell.set_edgecolor("white")
-        cell.set_facecolor("#254969" if i == 0 else ("#ecf2f7" if i % 2 else "#f7f9fb"))
+        cell.set_facecolor("#1E3A5F" if i == 0 else ("#EEF4FA" if i % 2 else "#F8FAFC"))
         if i == 0:
             cell.set_text_props(color="white", weight="bold")
     fig.coloc_extended_metadata = dict(

@@ -63,9 +63,7 @@ def check_dataset(d, suffix="", req=("type", "snp"), warn_minp=1e-6):
         raise ValueError("quantitative data require sdY or MAF and N")
     if "LD" in d:
         val.correlation(d["LD"], n, d.get("snp"))
-    threshold = val.scalar(warn_minp, "warn_minp", positive=False)
-    if not 0 <= threshold <= 1:
-        raise ValueError("warn_minp must lie in [0, 1]")
+    threshold = val.prob(warn_minp, "warn_minp", allow_zero=True)
     if np.min(p) > threshold:
         warnings.warn(
             f"{prefix}minimum p value is {np.min(p):.3g}; check varbeta contains variances if unexpected",
@@ -83,9 +81,7 @@ def check_alignment(d, thr=0.2, do_plot=True, *, ax=None, bins=30):
     check_dataset(d)
     if not {"beta", "varbeta", "LD"} <= d.keys():
         raise ValueError("alignment requires beta, varbeta and LD")
-    thr = val.scalar(thr, "thr", positive=False)
-    if not 0 <= thr < 1:
-        raise ValueError("thr must lie in [0, 1)")
+    thr = val.prob(thr, "thr", allow_zero=True, strict_upper=True)
     z = np.asarray(d["beta"]) / np.sqrt(d["varbeta"])
     ld = np.asarray(d["LD"])
     keep = np.abs(ld) > thr
@@ -164,19 +160,11 @@ def findends(d, maxz=4, maxr2=0.1, do_plot=False, *, ax=None):
     if position.ndim != 1 or not len(position) or not np.isfinite(position).all():
         raise ValueError("position must be a nonempty finite vector")
     n = len(position)
-    if "z" in d:
-        z = val.vector(d["z"], n, "z")
-    elif {"beta", "varbeta"} <= d.keys():
-        v = val.vector(d["varbeta"], n, "varbeta")
-        if np.any(v <= 0):
-            raise ValueError("varbeta must be positive")
-        z = val.vector(d["beta"], n, "beta") / np.sqrt(v)
-    else:
-        raise ValueError("need z or beta and varbeta")
+    z = val.signed_z(d, n)
     maxz = val.scalar(maxz, "maxz", positive=False)
-    maxr2 = val.scalar(maxr2, "maxr2", positive=False)
-    if maxz < 0 or not 0 <= maxr2 < 1:
-        raise ValueError("require maxz >= 0 and 0 <= maxr2 < 1")
+    if maxz < 0:
+        raise ValueError("maxz must be nonnegative")
+    maxr2 = val.prob(maxr2, "maxr2", allow_zero=True, strict_upper=True)
     strong = np.flatnonzero(np.abs(z) > maxz)
     if not len(strong):
         raise ValueError("no absolute z score exceeds maxz")

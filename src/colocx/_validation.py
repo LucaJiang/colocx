@@ -1,5 +1,5 @@
 # Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
-"""Input and SNP-key validation shared by statistical interfaces."""
+"""Shared input, scalar, array, and SNP-alignment validation helpers."""
 
 import warnings
 from collections.abc import Mapping
@@ -32,6 +32,48 @@ def scalar(value, name: str, *, positive=True) -> float:
     if a.ndim != 0 or not np.isfinite(a) or (positive and a <= 0):
         raise ValueError(f"{name} must be a finite {'positive ' if positive else ''}scalar")
     return float(a)
+
+
+def int_scalar(value, name: str, *, min_value: int = 1, max_value: int | None = None) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{name} must be an integer")
+    v = int(value)
+    if v < min_value or (max_value is not None and v > max_value):
+        hi = f" and <= {max_value}" if max_value is not None else ""
+        raise ValueError(f"{name} must be an integer >= {min_value}{hi}")
+    return v
+
+
+def prob(value, name: str, *, allow_zero: bool = False, strict_upper: bool = False) -> float:
+    v = scalar(value, name, positive=not allow_zero)
+    if (allow_zero and v < 0) or (strict_upper and v >= 1) or (not strict_upper and v > 1):
+        lo = "[" if allow_zero else "("
+        hi = ")" if strict_upper else "]"
+        raise ValueError(f"{name} must lie in {lo}0, 1{hi}")
+    return v
+
+
+def signed_z(d: Mapping, n: int, *, prefer_z: bool = True) -> np.ndarray:
+    """Extract signed z-scores from z or beta/varbeta."""
+    has_bv = "beta" in d and "varbeta" in d
+    if prefer_z and "z" in d:
+        return vector(d["z"], n, "z")
+    if has_bv:
+        v = vector(d["varbeta"], n, "varbeta")
+        if np.any(v <= 0):
+            raise ValueError("varbeta must be positive")
+        return vector(d["beta"], n, "beta") / np.sqrt(v)
+    if "z" in d:
+        return vector(d["z"], n, "z")
+    raise ValueError("requires signed z or beta and varbeta")
+
+
+def check_positions(snps1, pos1, snps2, pos2) -> None:
+    """Raise if any shared SNP has conflicting genomic coordinates."""
+    coords1 = dict(zip(snps1, pos1))
+    for s, p in zip(snps2, pos2):
+        if s in coords1 and coords1[s] != p:
+            raise ValueError("shared SNPs have conflicting positions")
 
 
 def datasets(dataset1, dataset2, MAF=None):

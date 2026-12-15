@@ -58,3 +58,13 @@ def test_sdY_matches_pycoloc_estimator():
             )
         )
     assert estimate_sdY(V, maf, 1000) == pytest.approx(meta["sdY"], rel=1e-14)
+
+
+def test_sdY_est_export():
+    import colocx as coloc
+
+    maf = np.array([0.2, 0.3, 0.4])
+    n = 1000
+    sd = 2.5
+    v = sd**2 / (2 * n * maf * (1 - maf))
+    assert np.isclose(coloc.sdY_est(v, maf, n), sd)

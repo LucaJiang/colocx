@@ -1,41 +1,24 @@
-"""Configuration sums from the published coloc model; no pycoloc dependency.
-
-H3 enumerates distinct causal indices with each unordered pair contributing
-both trait orientations. Prefix sums give linear time without subtracting
-nearly equal total and shared evidence. See docs/method.md.
-"""
+"""Wakefield ABF, phenotype-SD estimator, and O(m) unweighted hypothesis posteriors."""
 
 from __future__ import annotations
-
-import warnings
 
 import numpy as np
 from scipy.special import logsumexp
 
-
-def _is_real_scalar(value) -> bool:
-    return (
-        not isinstance(value, (bool, np.bool_))
-        and np.ndim(value) == 0
-        and isinstance(value, (int, float, np.integer, np.floating))
-        and bool(np.isfinite(value))
-    )
+from . import _validation as val
 
 
-def estimate_sdY(V, maf, n):
-    """Estimate quantitative phenotype SD by no-intercept regression.
-
-    No-intercept least squares of 2 N f (1 - f) on 1 / varbeta, with the design
-    scaled by min(varbeta) to avoid squaring huge precisions.
-    """
+def estimate_sdY(V, maf, n) -> float:
+    """Estimate quantitative phenotype SD via no-intercept regression of 2Nf(1-f) on 1/V."""
     if maf is None or n is None:
         raise ValueError("quant traits need sdY, or MAF and N to estimate it")
-    V = np.asarray(V, float)
+    V = np.asarray(V, dtype=float)
     if not np.isfinite(V).all() or np.any(V <= 0):
         raise ValueError("sampling variances must be finite and positive")
-    maf = np.asarray(maf, float)
-    if np.any((maf <= 0) | (maf >= 1)):
-        raise ValueError("MAF must lie strictly between zero and one")
+    maf = np.asarray(maf, dtype=float)
+    if maf.shape != V.shape or not np.isfinite(maf).all() or np.any((maf <= 0) | (maf >= 1)):
+        raise ValueError("MAF must be a finite vector in (0, 1) matching varbeta")
+    n = val.scalar(n, "n")
     vmin = np.min(V)
     x = vmin / V
     y = 2 * n * maf * (1 - maf)
@@ -43,7 +26,7 @@ def estimate_sdY(V, maf, n):
 
 
 def wakefield(z, V, sd_prior):
-    """Wakefield log ABF for a Gaussian effect prior."""
+    """Wakefield shrinkage r and natural-log ABF under a Gaussian effect prior."""
     log_ratio = 2 * np.log(sd_prior) - np.log(V)
     r = np.exp(-np.logaddexp(0, -log_ratio))
     out = 0.5 * (-np.logaddexp(0, log_ratio) + r * z**2)
@@ -53,23 +36,11 @@ def wakefield(z, V, sd_prior):
 
 
 def hypothesis_posterior(logbf1, logbf2, p1, p2, p12):
+    """Unweighted coloc H0..H4 posteriors with large-region prior adjustment."""
     m = len(logbf1)
-    adjusted = []
-    for name, prior in zip(("p1", "p2", "p12"), (p1, p2, p12)):
-        if not _is_real_scalar(prior) or not 0 < prior <= 1:
-            raise ValueError(f"{name} must be a finite scalar in (0, 1]")
-        prior = float(prior)
-        if m * prior >= 1:
-            warnings.warn(
-                f"{name} * nsnps >= 1; setting {name}=1/(nsnps+1)",
-                UserWarning,
-                stacklevel=3,
-            )
-            prior = 1 / (m + 1)
-        adjusted.append(prior)
-    lp1, lp2, lp12 = np.log(adjusted)
+    pri = val.priors(p1, p2, p12)
+    lp1, lp2, lp12 = np.log([val.adjust_prior(pri[k], m, k) for k in ("p1", "p2", "p12")])
     evidence = np.column_stack((logbf1, logbf2))
-    # For index j, combine each trait's evidence with the other trait at i < j.
     prefix = np.logaddexp.accumulate(evidence, axis=0)
     distinct = logsumexp(evidence[1:, ::-1] + prefix[:-1]) if m > 1 else -np.inf
     logmass = np.array(

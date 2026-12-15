@@ -1,6 +1,7 @@
 """Bayesian colocalization. Use `import colocx as coloc`."""
 
 from . import finemap
+from ._abf import estimate_sdY as sdY_est
 from ._block import block
 from ._datasets import check_alignment, check_dataset, findends, subset_dataset
 from ._pairing import annotate_susie, runsusie, susie, susie_bf
@@ -47,6 +48,7 @@ __all__ = [
     "plot_extended_datasets",
     "process_dataset",
     "runsusie",
+    "sdY_est",
     "sensitivity",
     "signals",
     "subset_dataset",

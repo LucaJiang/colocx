@@ -161,12 +161,9 @@ def _selection_options(method, mode, maxhits, pthr, r2thr):
         raise ValueError("method must be 'mask' or 'cond'")
     if mode not in ("iterative", "allbutone") or (method == "mask" and mode != "iterative"):
         raise ValueError("mode must be 'iterative' or, for cond only, 'allbutone'")
-    if isinstance(maxhits, bool) or not isinstance(maxhits, (int, np.integer)) or maxhits < 1:
-        raise ValueError("maxhits must be a positive integer")
-    pthr = val.scalar(pthr, "pthr")
-    r2thr = val.scalar(r2thr, "r2thr", positive=False)
-    if pthr > 1 or not 0 <= r2thr < 1:
-        raise ValueError("pthr must be in (0, 1] and r2thr in [0, 1)")
+    val.int_scalar(maxhits, "maxhits")
+    pthr = val.prob(pthr, "pthr")
+    r2thr = val.prob(r2thr, "r2thr", allow_zero=True, strict_upper=True)
     return pthr, r2thr
 
 

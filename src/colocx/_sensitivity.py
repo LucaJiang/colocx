@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy.special import log_ndtr
 
+from . import _validation as val
 from .core import BlockColocResult
 from .result import HYPOTHESES
 
@@ -132,18 +133,8 @@ def sensitivity(
         summary = summary.to_frame().T
     elif not isinstance(summary, pd.DataFrame):
         summary = pd.DataFrame([summary])
-    if (
-        isinstance(row, (bool, np.bool_))
-        or not isinstance(row, (int, np.integer))
-        or not 0 <= row < len(summary)
-    ):
-        raise ValueError("row must be a valid zero-based summary row")
-    if (
-        isinstance(npoints, (bool, np.bool_))
-        or not isinstance(npoints, (int, np.integer))
-        or npoints < 2
-    ):
-        raise ValueError("npoints must be an integer of at least two")
+    row = val.int_scalar(row, "row", min_value=0, max_value=len(summary) - 1)
+    npoints = val.int_scalar(npoints, "npoints", min_value=2)
     selected = summary.iloc[row]
     n = float(selected["nsnps"])
     pp = selected[HYPOTHESES].to_numpy(dtype=float)
@@ -231,7 +222,7 @@ def _plot(obj, selected, result, p12, dataset1, dataset2, manhattans):
         for i, ax in enumerate(axes[:, 0], 1):
             x = data["position"] / 1e6 if "position" in data else np.arange(len(data))
             y = -(log_ndtr(-np.abs(data[f"z.df{i}"].to_numpy())) + np.log(2)) / np.log(10)
-            ax.scatter(x, y, s=18, color="#a5b5bf", linewidths=0)
+            ax.scatter(x, y, s=18, color="#94A3B8", linewidths=0)
             if "SNP.PP.H4" in data:
                 pp = data["SNP.PP.H4"].to_numpy()
                 mask = np.isfinite(pp)
@@ -257,7 +248,7 @@ def _plot(obj, selected, result, p12, dataset1, dataset2, manhattans):
         fig, probability_axes = plt.subplots(1, 2, figsize=(10, 4))
     grid = result["p12"].to_numpy()
     accepted = result["pass"].to_numpy()
-    colors = ["#686d77", "#7968ad", "#079878", "#d55e00", "#0069a8"]
+    colors = ["#94A3B8", "#A77CA6", "#2A9D8F", "#D95F3B", "#2B5C8F"]
     for ax, values, title in zip(
         probability_axes,
         (result.prior, result.posterior),
@@ -278,7 +269,7 @@ def _plot(obj, selected, result, p12, dataset1, dataset2, manhattans):
         else:
             ax.set_ylim(-0.015, 1.025)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.axvline(p12, linestyle=":", color="#435463", lw=1.6)
+        ax.axvline(p12, linestyle=":", color="#334155", lw=1.5)
         if accepted.any():
             # Each accepted run has its own region. Log-midpoint boundaries
             # express the finite grid resolution without bridging failed runs.
@@ -287,8 +278,8 @@ def _plot(obj, selected, result, p12, dataset1, dataset2, manhattans):
             for start, end in zip(
                 np.flatnonzero(transitions == 1), np.flatnonzero(transitions == -1)
             ):
-                ax.axvspan(edges[start], edges[end], color="green", alpha=0.1)
-        ax.grid(axis="y", alpha=0.3)
+                ax.axvspan(edges[start], edges[end], color="#2A9D8F", alpha=0.12)
+        ax.grid(axis="y", color="#CBD5E1", linestyle="--", linewidth=0.65, alpha=0.65)
     probability_axes[0].legend(loc="lower right", framealpha=0.95, ncol=3, fontsize=8)
     fig.text(
         0.5,

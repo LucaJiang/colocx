@@ -34,9 +34,7 @@ def process_dataset(dataset, suffix="", *, effect_priors=None):
 
 def _with_null(df, p1, prior_weights=None):
     n = len(df)
-    p1 = val.scalar(p1, "p1")
-    if p1 > 1:
-        raise ValueError("p1 must lie in (0, 1]")
+    p1 = val.prob(p1, "p1")
     p1 = val.adjust_prior(p1, n, "p1")
     w = val.weights(prior_weights, df.snp.to_numpy(), "prior_weights")
     prior = p1 * np.exp(log_weights(w, n))
@@ -61,9 +59,7 @@ def credible_sets(dataset, credible_size=0.95):
 
     As in coloc 6, include the null if it contributes to the selected set.
     """
-    size = val.scalar(credible_size, "credible_size")
-    if size > 1:
-        raise ValueError("credible_size must lie in (0, 1]")
+    size = val.prob(credible_size, "credible_size")
     if not {"snp", "SNP.PP"} <= set(dataset):
         raise ValueError("use finemap_abf output with snp and SNP.PP columns")
     pp = val.vector(dataset["SNP.PP"], len(dataset), "SNP.PP")
@@ -77,9 +73,7 @@ def credible_sets(dataset, credible_size=0.95):
 def bf(bf1, p1=1e-4, *, snps=None, null_index=None):
     """Normalize each log-BF row over biological variants, conditional on association."""
     a, ids = _matrix(bf1, snps, null_index, "bf1")
-    p1 = val.scalar(p1, "p1")
-    if p1 > 1:
-        raise ValueError("p1 must lie in (0, 1]")
+    p1 = val.prob(p1, "p1")
     post = softmax(a[:, : len(ids)], axis=1)
     columns = ["SNP.PP.abf"] if len(a) == 1 else [f"SNP.PP.row{i + 1}" for i in range(len(a))]
     summary = pd.DataFrame({"nsnps": len(ids), "hit": ids[post.argmax(axis=1)]})

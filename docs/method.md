@@ -1,85 +1,61 @@
-# coloc.block method and assumptions
+# Statistical Method & Input Harmonization
 
-For trait t, consider z_t ≈ R λ_t + ε_t with ε_t ∼ N(0, R). This model assumes
-aligned signed LD and independent studies. A single causal variant's marginal
-z gives its likelihood ratio in this idealized model. With externally fixed,
-independent blocks and at most one causal variant per trait per block, coloc
-can therefore be applied separately to each block. Real lead-selected,
-overlapping windows do not meet that exact factorization in general.
+## `coloc.block` Model
 
-## Selection and conditioning
+For trait $t \in \{1, 2\}$, marginal summary statistics across $m$ aligned variants follow
+$$z_t \approx R \lambda_t + \varepsilon_t, \qquad \varepsilon_t \sim \mathcal{N}(0, R),$$
+where $R \in [-1, 1]^{m \times m}$ is the signed LD correlation matrix oriented to the same counted effect alleles across both traits.
 
-Forward selection uses the largest absolute marginal z for the first lead
-(p ≤ 1e-6) and conditional z for subsequent leads (p ≤ 1e-5), stopping at five.
-Candidate leads must have r² < 0.5 with every selected lead. Lead selection uses
-no LD-error variance, including when n_ref is supplied.
+### 1. Lead Selection and Candidate Windows
 
-For a target j and other selected leads C, define A = (R_CC + 1e-4 I)⁻¹,
-u_j = z_j − R_jC A z_C, and v_j = max(1 − R_jC A R_Cj, 0).
-Without LD error, z_cond = u/√v and V_cond = SE²/v.
+Forward stepwise selection runs independently per trait:
+- Select the strongest marginal variant if two-sided $p \le p_{\text{lead}}$ (default $10^{-6}$).
+- Iteratively add the strongest conditional variant with $p \le p_{\text{lead,next}}$ (default $10^{-5}$), subject to pairwise $r^2 < 0.5$ with all previously selected leads and at most 5 leads per trait.
+- Optional `n_ref` does not alter lead selection.
 
-For n_ref supplied, use η_t = 1/n_ref + 1/n_t and a = A z_C. The approximation
-is e_j = η_t ∑ℓ∈C (1 − R_jℓ²)² a_ℓ², v_eff = v + e,
-z_cond = u/√v_eff, V_cond = SE² v_eff/v². The resulting conditional beta is
-u SE/v. This first-order variance approximation treats correlation errors as
-independent and ignores uncertainty from lead selection; it is not a joint
-reference-panel likelihood. With C empty it adds no variance.
+Each lead $\ell$ defines a local window $W(\ell) = \{j : R_{j\ell}^2 \ge 0.3\}$. Every cross-trait pair $(\ell_1, \ell_2)$ with $W(\ell_1) \cap W(\ell_2) \neq \emptyset$ forms a candidate block $S = W(\ell_1) \cup W(\ell_2)$. If either trait has no lead or no windows intersect, `coloc.block` falls back to unmodified full-region `coloc.abf`.
 
-Each lead window is {j: R_j,lead² ≥ 0.3}. Every cross-trait pair with intersecting
-windows defines a candidate block as their union. Condition each trait on its
-selected leads except the focal lead. Keep only variants with v ≥ 0.2 in both
-traits. If either trait has no lead or no windows intersect, return unmodified
-full-region coloc. The optional no-block ablation still requires window overlap.
+### 2. Block Conditioning and Reference-LD Variance Propagation
 
-## Approximate Bayes factors
+Within each candidate block, trait $t$ is conditioned on all of its other selected leads $C_t = \mathcal{L}_t \setminus \{\ell_t\}$. Suppressing subscript $t$, let
+$$A = (R_{CC} + 10^{-4} I)^{-1}, \qquad u_j = z_j - R_{jC} A z_C, \qquad v_j = \max(1 - R_{jC} A R_{Cj},\, 0).$$
+Variants with $v_j < 0.2$ in either trait are dropped. Under the default exact-LD mode:
+$$z_j^c = \frac{u_j}{\sqrt{v_j}}, \qquad V_j^c = \frac{\mathrm{SE}_j^2}{v_j}.$$
 
-For sampling variance V and prior variance W, let r = W/(W + V).
-The log Bayes factor is [log(1 − r) + r z²]/2. W = (0.15 sdY)² for a quantitative
-trait and 0.2² for a case-control log odds ratio. Unknown sdY is estimated once
-on the full region by no-intercept regression of 2 N f(1 − f) on 1/V.
+When `n_ref` is supplied (requiring study sample sizes $n_1, n_2$), first-order reference-LD correlation error is propagated via $\eta_t = n_{\text{ref}}^{-1} + n_t^{-1}$ and $a = A z_C$:
+$$e_j = \eta_t \sum_{\ell \in C} (1 - R_{j\ell}^2)^2 a_\ell^2, \qquad v_j^{\text{eff}} = v_j + e_j, \qquad z_j^c = \frac{u_j}{\sqrt{v_j^{\text{eff}}}}, \qquad V_j^c = \frac{\mathrm{SE}_j^2\, v_j^{\text{eff}}}{v_j^2}.$$
+This leaves the implied conditional effect estimate $\hat\beta_j^c = u_j \mathrm{SE}_j / v_j$ unchanged and adds zero variance when $C = \emptyset$.
 
-Given per-variant BFs B1j and B2j, unnormalized hypothesis masses are
-U0 = 1, U1 = p1 ∑j B1j, U2 = p2 ∑j B2j,
-U3 = p1 p2 ∑j≠k B1j B2k, U4 = p12 ∑j B1j B2j.
-Divide by their sum. The implementation evaluates log masses in float64;
-H3 uses prefix accumulation of distinct-index terms in linear time, avoiding
-cancellation between total and shared mass. Large-region prior adjustment follows coloc.
+### 3. Approximate Bayes Factors and Locus Scores
 
-The reported maximum over PP4 values is a screening score. The block PP4 is
-conditional on chosen windows, leads, LD, and priors; it ignores the selection
-process and multiple blocks. The product summary assumes independent blocks
-and should be treated as descriptive. No FDR control is implied by PP4 ≥ 0.8.
+For sampling variance $V$ and prior variance $W$ ($W = (0.15\,\mathrm{sdY})^2$ for quantitative traits; $W = 0.2^2$ for case-control log-OR), the Wakefield log ABF is
+$$\log \mathrm{ABF} = \frac{1}{2}\left[\log(1 - r) + r z^2\right], \qquad r = \frac{W}{W + V}.$$
+Unnormalized hypothesis masses are
+$$U_0 = 1, \quad U_1 = p_1 \sum_j B_{1j}, \quad U_2 = p_2 \sum_j B_{2j}, \quad U_3 = p_1 p_2 \sum_{j \neq k} B_{1j} B_{2k}, \quad U_4 = p_{12} \sum_j B_{1j} B_{2j},$$
+evaluated in log space using $O(m)$ prefix accumulation for $U_3$ to prevent floating-point cancellation. Standard large-region prior adjustment replaces any prior $p$ with $1/(m+1)$ when $mp \ge 1$.
 
-## coloc.signals
+Because lead windows are data-selected and can overlap, `pp4_max` ($\max_k \mathrm{PP4}_k$) is a **locus screening score** rather than a calibrated locus-wide posterior probability; inspect the per-block `.blocks` table alongside `pp4_max`.
 
-The two modes follow the analysis in R coloc 5.2.3, including the conventions
-of `finemap.signals`, `coloc.detail` and `coloc.process`. The default shared
-prior is 1e-5, as used in the simulation benchmark. The Python API honors
-explicit p1 and p2 in the final comparison. The R wrapper in this version
-forwards only p12 to the final step.
+---
 
-* **Masking** excludes neighbors of earlier hits when selecting the next
-  signal. It ranks eligible variants by absolute z minus the magnitude of
-  the LD prediction from earlier absolute z scores. Selection compares
-  |r| with √r2thr. The posterior calculation compares r² with r2thr. These
-  tests can differ at the floating-point boundary. In each affected trait
-  and for H4, the masked log Bayes factors are set to −1.1.
-* **Conditioning** reconstructs genotype cross-products from LD, allele
-  frequencies and N. It estimates residual effects and variances after
-  accounting for earlier hits. Variants with r² > 0.8 to a conditioning
-  variant receive zero effect and retain their original sampling variance.
-  In all-but-one mode each selected lead is evaluated conditional on all
-  other selected leads.
+## `coloc.signals` Conventions
 
-The R signals H3 calculation includes the full grid of SNP pairs, **including
-its diagonal**. A pair masked on either side contributes a log Bayes factor
-of zero. The Python implementation sums this grid by multiplying unmasked
-totals and adding the count of masked pairs, in log space. It avoids building
-a second m × m matrix. Because ordinary ABF and block H3 exclude the diagonal,
-a single signals comparison can differ from a regional ABF comparison.
+`coloc.signals` follows R `coloc` 5.2.3 (`finemap.signals`, `coloc.detail`, `coloc.process`):
+- **Masking** excludes variants with $|r| > \sqrt{\text{r2thr}}$ during hit selection and sets masked log-BF entries to $-1.1$ in the posterior step (comparing $r^2 > \text{r2thr}$).
+- **Conditioning** reconstructs genotype cross-products from `LD`, `MAF`, and `N` (plus case fraction `s` for binary traits) and zeroes out variants with $r^2 > 0.8$ to conditioning leads.
+- Following R `coloc.detail`, the signals $H_3$ grid includes diagonal pairs and assigns log-BF $0$ to masked cells; this is evaluated in $O(m)$ log space without forming an $m \times m$ matrix.
 
-For multi-hit masking, if at most one common SNP survives a pair's combined
-mask, Python records that pair in `metadata["dropped_pairs"]` and retains
-the computable pairs. R 5.2.3 can instead abandon the entire comparison.
-Python reports only the SNP columns associated with returned hit pairs and
-keeps them in selection order. R may include extra residual-only columns.
+---
+
+## Input Harmonization Checklist
+
+1. Restrict both traits and `LD` to a common set of unique, non-ambiguous variants (exclude palindromic A/T and C/G SNPs unless strand and frequency are unambiguously resolved).
+2. Match on chromosome, position, and allele pair; orient all $\hat\beta$ signs (and `MAF` if counted-allele frequency) to the allele counted in `LD`.
+3. Never square `LD` before passing it—signed correlations are essential for conditioning. If recoding LD alleles by signs $d \in \{\pm 1\}^m$, transform $R \mapsto \mathrm{diag}(d)\, R\, \mathrm{diag}(d)$ and flip both trait $\hat\beta$ vectors by $d$.
+4. Use consistent trait units (`beta`, `SE`, `sdY`) for quantitative traits, and log odds ratios for case-control traits.
+5. Check alignment with `coloc.check_alignment(d)` before running multi-signal analyses, and supply `n_ref` when pairing strong GWAS associations with a finite external LD reference panel.
+
+## Key Limitations
+
+- Forward stepwise selection can miss strongly correlated within-trait causal variants whose marginal effects partially cancel; joint fine-mapping (`coloc.susie`) with accurate LD is preferable in that regime.
+- `n_ref` is a first-order approximation assuming independent pairwise correlation errors and does not model ancestry mismatch, sample overlap, or lead-selection uncertainty.
