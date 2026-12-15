@@ -2,23 +2,23 @@
 
 ## Benchmark Parity
 
-All four colocalization methods were cross-checked across all 2,700 loci (2,000 variants each) of the standard and strong-GWAS simulation benchmarks:
+All four colocalization methods reproduce the archived outputs of the 2,700 loci (2,000 variants each) in the standard and strong-GWAS simulation benchmarks:
 
 | Method | Reference | Max abs. difference |
 |---|---|---|
-| `coloc.abf` | `pycoloc` 0.2.2 | 0 (at archived precision) |
-| `coloc.susie` | `prusie` 0.3.1 + `pycoloc` 0.2.2 | 0 (at archived precision) |
+| `coloc.abf` | Archived benchmark outputs | 0 (at archived precision) |
+| `coloc.susie` (`prusie` 0.3.1 fits) | Archived benchmark outputs | 0 (at archived precision) |
 | `coloc.block` (default) | Archived prototype (`bc_v3`) | $< 2.58 \times 10^{-13}$ |
 | `coloc.block` (`n_ref=489`) | Archived prototype (`bc_v4`) | $< 2.58 \times 10^{-13}$ |
 | `coloc.signals` (`method="mask"`) | R `coloc` 5.2.3 | $< 2.96 \times 10^{-14}$ |
 | `coloc.signals` (`method="cond"`) | R `coloc` 5.2.3 | $< 2.82 \times 10^{-14}$ |
 
-All fallback states, selected lead counts, pair counts, and `no_cs` statuses matched exactly.
+All fallback states, selected lead counts, pair counts, and `no_cs` statuses matched exactly. On 6,073 GTEx v8 whole blood × lymphocyte count gene–locus pairs, `coloc.abf` matched R `coloc` 6.0.3 with a maximum absolute PP4 difference of $1.1 \times 10^{-12}$.
 
 ## Test Suite
 
 The unit test suite covers:
-- **ABF kernel**: decimal enumeration of every configuration, extreme log-BF stability, `logsumexp` identity with SciPy, SNP-order invariance, partial overlaps, prior weights, `sdY_est`, and optional `pycoloc` 0.2.2 parity (`tests/test_reference.py`).
+- **ABF kernel**: decimal enumeration of every configuration, extreme log-BF stability, `logsumexp` identity with SciPy, SNP-order invariance, partial overlaps, prior weights, and `sdY_est`.
 - **coloc.block**: 12 archived regression cases, signed allele-recoding invariance, trait symmetry, fallback equal to `coloc.abf`, `n_ref` acting only on conditioned blocks, lead-column LD checks, and invalid-input checks.
 - **coloc.signals & fine-mapping**: 7 synthetic reference cases generated with R `coloc` 5.2.3 (`tests/generate_signals_reference.R`) plus R `coloc` 6.0.3 fine-mapping and prior sensitivity checks.
 - **Datasets & plotting**: `check_dataset`, `check_alignment`, `findends`, `subset_dataset`, headless rendering of all plot functions, and `sensitivity` intervals.

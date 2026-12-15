@@ -1,4 +1,3 @@
-# Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
 """Wakefield approximate Bayes factors and single-causal-variant coloc."""
 
 import warnings

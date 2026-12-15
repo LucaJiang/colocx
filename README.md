@@ -22,14 +22,8 @@ import colocx as coloc
 Requires Python 3.10+. Core dependencies are NumPy, SciPy, pandas, and Matplotlib (no R required).
 
 ```sh
-python -m pip install git+https://github.com/LucaJiang/colocx.git
-```
-
-From a local checkout:
-
-```sh
-python -m pip install .            # core package
-python -m pip install '.[susie]'   # add prusie for raw-dataset SuSiE fitting
+python -m pip install colocx            # core package
+python -m pip install 'colocx[susie]'   # add prusie for raw-dataset SuSiE fitting
 ```
 
 ## Quickstart
@@ -77,18 +71,18 @@ scan = coloc.sensitivity(blk, "H4 > 0.8 & H4/H3 > 3", row=0, doplot=False)
 See [examples/synthetic.py](https://github.com/LucaJiang/colocx/blob/master/examples/synthetic.py) for all four methods and
 [examples/plots.py](https://github.com/LucaJiang/colocx/blob/master/examples/plots.py) to generate the regional and prior-sensitivity figures below.
 
-![Regional association tracks with LD, gene annotations, signed Z comparison, and H0–H4 summary](docs/images/region.png)
+![Regional association tracks with LD, gene annotations, signed Z comparison, and H0–H4 summary](https://raw.githubusercontent.com/LucaJiang/colocx/master/docs/images/region.png)
 
-![Prior sensitivity scan across p12 with Manhattan tracks](docs/images/sensitivity.png)
+![Prior sensitivity scan across p12 with Manhattan tracks](https://raw.githubusercontent.com/LucaJiang/colocx/master/docs/images/sensitivity.png)
 
 ## Documentation
 
 Full documentation: <https://lucajiang.github.io/colocx/>
 
-- [User Guide](docs/guide.md) — R `coloc` mapping, datasets, colocalization methods, fine-mapping, sensitivity, and plotting
-- [API Reference](docs/api.md) — every public function and result class
-- [Statistical Method & Input Harmonization](docs/method.md) — equations for `coloc.block` and `coloc.signals`, LD alignment, and caveats
-- [Numerical Validation & Development](docs/validation.md) — benchmark parity against R `coloc` / `pycoloc`, test suite, and build commands
+- [User Guide](https://lucajiang.github.io/colocx/guide.html) — R `coloc` mapping, datasets, colocalization methods, fine-mapping, sensitivity, and plotting
+- [API Reference](https://lucajiang.github.io/colocx/api.html) — every public function and result class
+- [Statistical Method & Input Harmonization](https://lucajiang.github.io/colocx/method.html) — equations for `coloc.block` and `coloc.signals`, LD alignment, and caveats
+- [Numerical Validation & Development](https://lucajiang.github.io/colocx/validation.html) — benchmark parity against R `coloc`, test suite, and build commands
 - [License](https://github.com/LucaJiang/colocx/blob/master/LICENSE) and [source acknowledgments](https://github.com/LucaJiang/colocx/blob/master/THIRD_PARTY_NOTICES.md)
 
 ## References

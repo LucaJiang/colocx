@@ -1,4 +1,3 @@
-# Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
 import numpy as np
 import pytest
 

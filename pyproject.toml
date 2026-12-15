@@ -4,9 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "colocx"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Bayesian colocalization with coloc.block, ABF, SuSiE and multi-signal analysis"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [
   { name = "Wenxin Jiang", email = "wx.jiang@my.cityu.edu.hk" },
@@ -20,7 +21,12 @@ keywords = ["colocalization", "GWAS", "eQTL", "statistical genetics"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 
@@ -40,4 +46,3 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
-markers = ["reference: optional parity checks against a separately installed pycoloc"]

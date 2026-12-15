@@ -1,4 +1,3 @@
-# Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
 """Wakefield ABFs, the sdY estimator and stable O(m) coloc hypothesis sums.
 
 Natural logs and float64 throughout.

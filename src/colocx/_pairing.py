@@ -1,4 +1,3 @@
-# Adapted from Wenxin Jiang’s pycoloc 0.2.2 (GPL-3.0-or-later).
 """Pair component log-BF rows: coloc.bf_bf, coloc.susie and coloc.susie_bf (coloc 6.0.3)."""
 
 import warnings
