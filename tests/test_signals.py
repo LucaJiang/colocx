@@ -100,6 +100,8 @@ def test_allbutone_and_priors():
         dict(maxhits=1.5),
         dict(maxhits=0),
         dict(p12=-1),
+        dict(method="mask", n_ref=489),
+        dict(method="cond", n_ref=0),
     ],
 )
 def test_invalid_options(kwargs):
@@ -120,3 +122,54 @@ def test_data_requirements_and_ld_labels():
     bad = pd.DataFrame(LD, index=d1["snp"], columns=d1["snp"][::-1])
     with pytest.raises(ValueError, match="labels"):
         coloc.signals(d1, d2, LD=bad)
+
+
+
+@pytest.mark.parametrize("mode", ["iterative", "allbutone"])
+@pytest.mark.filterwarnings("ignore:estimating sdY")
+def test_n_ref_ld_error_variance(mode):
+    c = CASES["shared_secondary"]
+    d1, d2 = c["dataset1"], c["dataset2"]
+    base = coloc.signals(d1, d2, method="cond", mode=mode, maxhits=5)
+    adjusted = coloc.signals(d1, d2, method="cond", mode=mode, maxhits=5, n_ref=100)
+    assert base.metadata["n_ref"] is None and adjusted.metadata["n_ref"] == 100
+    # Hit selection is unchanged; only the compared conditional z-scores move.
+    keys = ["hit1", "hit2"]
+    assert adjusted.summary[keys].equals(base.summary[keys])
+    snps = list(d1["snp"])
+    R = np.asarray(d1["LD"], float)
+    z = np.asarray(d1["beta"], float) / np.sqrt(np.asarray(d1["varbeta"], float))
+    eta = 1 / 100 + 1 / float(d1["N"])
+    order = [snps.index(x) for x in base.results.snp]
+    hits = [snps.index(h) for h in dict.fromkeys(base.summary.hit1)]
+    checked = 0
+    for (_, row), (_, adj) in zip(base.summary.iterrows(), adjusted.summary.iterrows()):
+        focal = snps.index(row.hit1)
+        if mode == "allbutone":
+            others = [k for k in hits if k != focal]
+        else:
+            others = hits[: hits.index(focal)]
+        suffix = row.snp_pp_column.removeprefix("SNP.PP.H4")
+        expected = base.results["z.df1" + suffix].to_numpy()
+        if others:
+            cross = R[:, others]
+            Rcc = R[np.ix_(others, others)]
+            v = 1 - np.sum(cross * np.linalg.solve(Rcc, cross.T).T, axis=1)
+            e = eta * ((1 - cross**2) ** 2 @ np.linalg.solve(Rcc, z[others]) ** 2)
+            ok = (np.max(cross**2, axis=1) <= 0.8) & (v > 1e-8)
+            factor = np.ones_like(v)
+            factor[ok] = np.sqrt((v[ok] + e[ok]) / v[ok])
+            expected = expected / factor[order]
+            checked += 1
+        got = adjusted.results["z.df1" + adj.snp_pp_column.removeprefix("SNP.PP.H4")]
+        np.testing.assert_allclose(got.to_numpy(), expected, rtol=1e-12, atol=1e-14)
+    assert checked > 0
+    if checked:
+        assert not np.allclose(adjusted.summary[HYPOTHESES], base.summary[HYPOTHESES])
+
+
+def test_n_ref_requires_sample_size():
+    c = CASES["shared_secondary"]
+    d1 = {k: v for k, v in c["dataset1"].items() if k != "N"}
+    with pytest.raises(ValueError, match="N"):
+        coloc.signals(d1, c["dataset2"], method="cond", n_ref=489)

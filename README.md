@@ -15,7 +15,7 @@ import colocx as coloc
 | `coloc.block(d1, d2, LD=R)` | Conditional colocalization on lead-defined LD blocks (with optional `n_ref` LD-error adjustment) |
 | `coloc.abf(d1, d2)` | Single-causal-variant approximate Bayes factor colocalization |
 | `coloc.susie(fit1, fit2)` | Multi-signal colocalization from SuSiE fits (or raw datasets via `prusie`) |
-| `coloc.signals(d1, d2, LD=R)` | Multi-signal colocalization via LD masking (`"mask"`) or conditioning (`"cond"`) |
+| `coloc.signals(d1, d2, LD=R)` | Multi-signal colocalization via LD masking (`"mask"`) or conditioning (`"cond"`, with optional `n_ref` LD-error adjustment) |
 
 ## Installation
 

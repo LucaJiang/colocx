@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (2026-12-19)
+
+- `coloc.signals(..., method="cond", n_ref=...)`: optional first-order reference-LD error variance for the conditional z-scores compared between traits, the same term as `coloc.block`'s `n_ref` (eta = 1/n_ref + 1/N per trait). Hit selection is unchanged and `n_ref=None` reproduces earlier results exactly. Not part of R `coloc`.
+
 ## 0.1.0.post1
 
 - Package metadata: author is Wenxin Jiang. No code changes.

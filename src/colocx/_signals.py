@@ -85,7 +85,29 @@ def _condition(model, R, selected):
     return np.where(keep, residual / scale / np.sqrt(Vc), 0.0), Vc
 
 
-def _fine_map(d, df, meta, R, method, mode, maxhits, r2thr, zthr):
+def _ld_error(model, R, conditioned, z, V, eta):
+    """Add coloc.block's first-order reference-LD error variance to conditional z-scores.
+
+    With a = R_CC⁻¹ z_C and residual variance v = 1 - R_jC R_CC⁻¹ R_Cj, the
+    added variance is e = eta Σ_ℓ (1 - R_jℓ²)² a_ℓ², so z / √((v + e) / v)
+    and V (v + e) / v. SNPs that est_cond excludes from conditioning (r² > 0.8
+    to a hit; z set to 0) or with v <= 1e-8 are unchanged.
+    """
+    if not conditioned or not eta:
+        return z, V
+    beta, Vm = model[0], model[1]
+    cross = R[:, conditioned]
+    Rcc = R[np.ix_(conditioned, conditioned)]
+    v = 1.0 - np.sum(cross * np.linalg.solve(Rcc, cross.T).T, axis=1)
+    a = np.linalg.solve(Rcc, beta[conditioned] / np.sqrt(Vm[conditioned]))
+    e = eta * ((1.0 - cross**2) ** 2 @ a**2)
+    ok = (np.max(cross**2, axis=1) <= 0.8) & (v > 1e-8)
+    inflation = np.ones_like(v)
+    inflation[ok] = (v[ok] + e[ok]) / v[ok]
+    return z / np.sqrt(inflation), V * inflation
+
+
+def _fine_map(d, df, meta, R, method, mode, maxhits, r2thr, zthr, eta=0.0):
     """Select hits on full trait support, then evaluate only reported comparisons."""
     model = _linear_model(d, df, meta["sdY"]) if method == "cond" else None
     z = df.z.to_numpy()
@@ -120,12 +142,15 @@ def _fine_map(d, df, meta, R, method, mode, maxhits, r2thr, zthr):
         if model is None:
             steps.append((np.where(masked, 0.0, z), df.lABF.to_numpy(), masked))
         elif mode == "iterative":
+            current, V = _ld_error(model, R, hits[:-1], current, V, eta)
             steps.append((current, wakefield(current, V, meta["effect_prior_sd"])[1], None))
         if weak:
             break
     if model is not None and mode == "allbutone":
         for hit in hits:
-            current, V = _condition(model, R, [k for k in hits if k != hit])
+            others = [k for k in hits if k != hit]
+            current, V = _condition(model, R, others)
+            current, V = _ld_error(model, R, others, current, V, eta)
             steps.append((current, wakefield(current, V, meta["effect_prior_sd"])[1], None))
     signals = [
         _Signal(d["snp"][hit], score, zi, bf, np.zeros(len(z), bool) if mask is None else mask)
@@ -177,6 +202,7 @@ def signals(
     maxhits=3,
     r2thr=0.01,
     pthr=1e-6,
+    n_ref=None,
 ) -> ColocResult:
     """Compare pairs of signals by LD masking or summary-statistic conditioning.
 
@@ -191,8 +217,17 @@ def signals(
     summary has one row per signal pair. Its snp_pp_column identifies the
     conditional shared-SNP probabilities in results. See docs/method.md for
     the R coloc.signals conventions and differences from coloc.abf.
+
+    ``n_ref``, the size of the LD reference panel, adds coloc.block's
+    first-order LD-error variance, with eta = 1/n_ref + 1/N for each trait, to
+    the conditional z-scores compared between traits (``method="cond"`` only;
+    hit selection is unchanged). This option is not part of R coloc.
     """
     pthr, r2thr = _selection_options(method, mode, maxhits, pthr, r2thr)
+    if n_ref is not None:
+        if method != "cond":
+            raise ValueError("n_ref applies only to method='cond'")
+        n_ref = val.scalar(n_ref, "n_ref")
     pri = val.priors(p1, p2, p12)
     d1, d2 = val.datasets(dataset1, dataset2, MAF)
     same_order = np.array_equal(d1["snp"], d2["snp"])
@@ -212,7 +247,7 @@ def signals(
         metas.append(meta)
         matrices.append(R)
     common, i, j = np.intersect1d(d1["snp"], d2["snp"], return_indices=True)
-    metadata = dict(method=method, mode=mode, dataset1=metas[0], dataset2=metas[1])
+    metadata = dict(method=method, mode=mode, dataset1=metas[0], dataset2=metas[1], n_ref=n_ref)
     columns = {"snp": common}
     if not len(common):
         return ColocResult(
@@ -229,9 +264,12 @@ def signals(
             raise ValueError("shared SNPs have conflicting positions")
         columns["position"] = pos
     zthr = -ndtri_exp(np.log(pthr) - np.log(2.0))
+    if n_ref is not None and not all("N" in d for d in (d1, d2)):
+        raise ValueError("n_ref requires N for both datasets")
+    etas = [0.0 if n_ref is None else 1 / n_ref + 1 / float(d["N"]) for d in (d1, d2)]
     (left, weak1), (right, weak2) = [
-        _fine_map(d, df, meta, R, method, mode, maxhits, r2thr, zthr)
-        for d, df, meta, R in zip((d1, d2), frames, metas, matrices)
+        _fine_map(d, df, meta, R, method, mode, maxhits, r2thr, zthr, eta)
+        for d, df, meta, R, eta in zip((d1, d2), frames, metas, matrices, etas)
     ]
     metadata["fallback"] = [weak1, weak2]
     rows, dropped = [], []

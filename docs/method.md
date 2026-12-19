@@ -33,6 +33,8 @@ $$e_j = \eta_t \sum_{\ell \in C} (1 - R_{j\ell}^2)^2 a_\ell^2, \qquad v_j^{\text
 
 This leaves the implied conditional effect estimate $\hat\beta_j^c = u_j \mathrm{SE}_j / v_j$ unchanged and adds zero variance when $C = \emptyset$.
 
+`coloc.signals(..., method="cond", n_ref=...)` applies the same term to each conditional comparison dataset, with $C$ the hits conditioned on (the earlier hits in iterative mode, all other hits in all-but-one mode) and $a = R_{CC}^{-1} z_C$; variants that R `coloc` excludes from conditioning ($r^2 > 0.8$ to a hit, whose conditional $z$-score is set to 0 with the marginal variance) are not changed.
+
 ### 3. Approximate Bayes Factors and Locus Scores
 
 For sampling variance $V$ and prior variance $W$ ($W = (0.15\,\mathrm{sdY})^2$ for quantitative traits; $W = 0.2^2$ for case-control log-OR), the Wakefield log ABF is

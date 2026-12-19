@@ -12,6 +12,7 @@ All four colocalization methods reproduce the archived outputs of the 2,700 loci
 | `coloc.block` (`n_ref=489`) | Archived prototype (`bc_v4`) | $< 2.58 \times 10^{-13}$ |
 | `coloc.signals` (`method="mask"`) | R `coloc` 5.2.3 | $< 2.96 \times 10^{-14}$ |
 | `coloc.signals` (`method="cond"`) | R `coloc` 5.2.3 | $< 2.82 \times 10^{-14}$ |
+| `coloc.signals` (`method="cond"`, `n_ref`) | Research implementation, all evaluated simulated loci and real pairs (359,656 evaluations) | $< 2.8 \times 10^{-14}$ |
 
 All fallback states, selected lead counts, pair counts, and `no_cs` statuses matched exactly. On 6,073 GTEx v8 whole blood × lymphocyte count gene–locus pairs, `coloc.abf` matched R `coloc` 6.0.3 with a maximum absolute PP4 difference of $1.1 \times 10^{-12}$.
 

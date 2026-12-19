@@ -104,6 +104,7 @@ res = coloc.signals(d1, d2, LD=R, method="mask", mode="iterative", maxhits=3, pt
 - `method="mask"`: masks variants with $r^2 > \text{r2thr}$ to earlier hits.
 - `method="cond"`: stepwise summary-statistic conditioning (requires `beta`, `varbeta`, `MAF`, `N`, plus `s` for `"cc"`); supports `mode="iterative"` and `"allbutone"`.
 - If two traits have different SNP sets, pass each trait's own `LD` inside `d1["LD"]` and `d2["LD"]`.
+- `n_ref` (cond only, default `None`): size of the LD reference panel. Adds the same first-order LD-error variance as `coloc.block` (with $\eta_t = n_{\text{ref}}^{-1} + N_t^{-1}$) to the conditional $z$-scores compared between traits; hit selection is unchanged. This option is not part of R `coloc`.
 
 ### `coloc.susie`, `coloc.bf_bf`, and `coloc.susie_bf`
 
